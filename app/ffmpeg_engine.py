@@ -28,8 +28,8 @@ XFADE_TRANSITIONS = {
     "slide_up": "slideup",
     "slide_down": "slidedown",
     "circle_open": "circleopen",
-    "smooth_left": "smoothleft",
-    "smooth_right": "smoothright",
+    "smooth_left": "slideleft",
+    "smooth_right": "slideright",
 }
 
 COLOR_FILTER_GRAPHS = {
@@ -183,26 +183,29 @@ def _input_args(segments) -> List[str]:
 def _segment_chain(seg, k: int, width: int, height: int, fps: int) -> str:
     """Per-input normalization chain, with optional 2x-opening speed ramp."""
     chain = (
-        f"[{k}:v]fps={fps},scale={width}:{height}:force_original_aspect_ratio=increase,"
+        f"[{k}:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
         f"crop={width}:{height},setsar=1"
     )
     if seg.ramp and seg.src_length > seg.length + 0.01:
         # Opening plays at 2x: fast phase consumes twice the extra source.
         fast_src = 2 * (seg.src_length - seg.length)
         remap = f"if(lt(T,{_fmt(fast_src)}),T/2,T-{_fmt(fast_src / 2)})/TB"
-        chain += f",setpts={_quote_expr(remap)},fps={fps}"
-    # settb LAST: the fps filter rewrites the timebase, and xfade requires
-    # every input to share one.
+        chain += f",setpts={_quote_expr(remap)}"
+    # fps filter LAST before settb: trim filter resets framerate to 0/0; fps restores constant rate for xfade.
     chain += (f",trim=duration={_fmt(seg.length)},setpts=PTS-STARTPTS,"
-              f"settb=AVTB,format=yuv420p[v{k}]")
+              f"fps={fps},settb=AVTB,format=yuv420p[v{k}]")
     return chain
 
 
 def _build_filter_graph(plan, width: int, height: int, fps: int,
                         color_filter: str, beat_effect: str,
-                        audio_input_index: int) -> str:
+                        audio_input_index: int,
+                        text_overlay: Optional[Dict[str, Any]] = None,
+                        audio_volume: float = 1.0,
+                        audio_fade_in: float = 0.0,
+                        audio_fade_out: float = 0.8) -> str:
     """Compose the full filter graph: normalize inputs, xfade chain, beat
-    effects, color grade, audio."""
+    effects, color grade, text overlay, audio filters."""
     lines: List[str] = []
     n = len(plan.segments)
 
@@ -236,15 +239,39 @@ def _build_filter_graph(plan, width: int, height: int, fps: int,
     color_graph = COLOR_FILTER_GRAPHS.get(color_filter)
     if color_graph:
         finishing.append(color_graph)
+
+    # Text / Title overlay filter
+    if text_overlay and isinstance(text_overlay, dict) and text_overlay.get("text"):
+        text_str = str(text_overlay.get("text", "")).replace(":", "\\:").replace("'", "'\\''")
+        pos = text_overlay.get("position", "bottom")
+        size = int(text_overlay.get("font_size", 42))
+        color = text_overlay.get("color", "white")
+
+        if pos == "top":
+            y_expr = "50"
+        elif pos == "center":
+            y_expr = "(h-text_h)/2"
+        else:
+            y_expr = "h-text_h-60"
+
+        drawtext = f"drawtext=text='{text_str}':x=(w-text_w)/2:y={y_expr}:fontsize={size}:fontcolor={color}:box=1:boxcolor=black@0.4:boxborderw=8"
+        finishing.append(drawtext)
+
     finishing.append("format=yuv420p")
     lines.append(f"[{last_label}]{','.join(finishing)}[vout]")
 
     total = plan.total_duration
-    fade_start = max(0.0, total - 0.8)
-    lines.append(
-        f"[{audio_input_index}:a]atrim=duration={_fmt(total)},asetpts=PTS-STARTPTS,"
-        f"afade=t=out:st={_fmt(fade_start)}:d=0.8[aout]"
-    )
+    audio_chain = [f"atrim=duration={_fmt(total)}", "asetpts=PTS-STARTPTS"]
+    if audio_volume != 1.0:
+        audio_chain.append(f"volume={audio_volume:g}")
+    if audio_fade_in > 0:
+        audio_chain.append(f"afade=t=in:st=0:d={audio_fade_in:g}")
+
+    fade_out_d = audio_fade_out if audio_fade_out > 0 else 0.8
+    fade_start = max(0.0, total - fade_out_d)
+    audio_chain.append(f"afade=t=out:st={_fmt(fade_start)}:d={fade_out_d:g}")
+
+    lines.append(f"[{audio_input_index}:a]{','.join(audio_chain)}[aout]")
     return ";\n".join(lines)
 
 
@@ -295,6 +322,10 @@ def render_ffmpeg(
     speed_ramp: bool = False,
     smart_selection: bool = True,
     sync_source_index: Optional[int] = None,
+    text_overlay: Optional[Dict[str, Any]] = None,
+    audio_volume: float = 1.0,
+    audio_fade_in: float = 0.0,
+    audio_fade_out: float = 0.8,
     progress_callback: ProgressCallback = None,
 ) -> Dict[str, Any]:
     """Render the beat-synced montage with a single ffmpeg pass."""
@@ -351,6 +382,10 @@ def render_ffmpeg(
     graph = _build_filter_graph(
         plan, width, height, quality_cfg["fps"], color_filter, beat_effect,
         audio_input_index=len(seg_inputs),
+        text_overlay=text_overlay,
+        audio_volume=audio_volume,
+        audio_fade_in=audio_fade_in,
+        audio_fade_out=audio_fade_out,
     )
 
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)

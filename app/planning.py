@@ -18,9 +18,6 @@ MIXED_TRANSITION_POOL = [
     "wipe_right",
     "slide_up",
     "slide_down",
-    "circle_open",
-    "smooth_left",
-    "smooth_right",
 ]
 
 TRANSITION_ALIASES = {
