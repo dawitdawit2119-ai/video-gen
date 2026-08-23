@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BeatSync Studio - Automated Video Editor</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="main-wrapper">
+        <!-- Main Header -->
+        <header class="studio-header">
+            <div class="brand">
+                <div class="logo-badge">⚡</div>
+                <div>
+                    <h1>BeatSync <span class="gradient-text">Studio</span></h1>
+                    <p class="subtitle">Automated CapCut-Style Beat Slicing, Multi-Transitions & FX</p>
+                </div>
+            </div>
+            <div class="header-tag">
+                <span class="live-pulse"></span> Engine Active
+            </div>
+        </header>
+
+        <main class="content-container">
+            <!-- SECTION 1: MEDIA UPLOADS -->
+            <section class="studio-card">
+                <div class="card-header">
+                    <div class="step-badge">1</div>
+                    <div>
+                        <h2>Upload Media Assets</h2>
+                        <p class="card-desc">Upload an audio track OR a video file (audio extracted automatically!). Then upload B-Roll video clips to cut between.</p>
+                    </div>
+                </div>
+
+                <div class="upload-grid">
+                    <!-- Audio / Master Video Upload -->
+                    <div class="dropzone-box" id="audioDropZone">
+                        <div class="drop-icon-bg">🎵</div>
+                        <h3>Audio Track or Master Video</h3>
+                        <p>Upload music (.mp3, .wav) or video (.mp4, .mov)</p>
+                        <input type="file" id="audioFileInput" accept="audio/*,video/*" hidden>
+                        <button class="btn btn-secondary" onclick="document.getElementById('audioFileInput').click()">
+                            📁 Select Audio or Video
+                        </button>
+                        <div id="audioStatus" class="status-msg">No audio loaded</div>
+                        <audio id="audioPreview" controls style="display: none; width: 100%; margin-top: 12px;"></audio>
+                    </div>
+
+                    <!-- B-Roll Video Clips Upload -->
+                    <div class="dropzone-box" id="videosDropZone">
+                        <div class="drop-icon-bg">🎬</div>
+                        <h3>Video Clips to Cut & Replace</h3>
+                        <p>Upload video clips to slice onto beat markers (.mp4, .mov)</p>
+                        <input type="file" id="videosFileInput" accept="video/*" multiple hidden>
+                        <button class="btn btn-secondary" onclick="document.getElementById('videosFileInput').click()">
+                            📁 Select Video Clips
+                        </button>
+                        <div id="videosStatus" class="status-msg">0 video clips loaded</div>
+                    </div>
+                </div>
+
+                <!-- List of Uploaded Video Clips -->
+                <div id="uploadedClipsList" class="clips-section" style="display: none;">
+                    <h3>Uploaded Video Clips (<span id="clipsCount">0</span>)</h3>
+                    <p class="hint-text">Click "Use Audio" on any video clip to extract its audio track automatically!</p>
+                    <div id="clipsGrid" class="clips-grid"></div>
+                </div>
+            </section>
+
+            <!-- SECTION 2: BEAT DETECTION & MULTI-TRANSITIONS -->
+            <section class="studio-card">
+                <div class="card-header">
+                    <div class="step-badge">2</div>
+                    <div>
+                        <h2>Rhythm Slicing, Multi-Transitions & Video FX</h2>
+                        <p class="card-desc">Detect peak drum/bass rhythm hits, configure multi-transition effects, aspect ratios, and color grading filters.</p>
+                    </div>
+                </div>
+
+                <div class="controls-layout">
+                    <!-- Cut Mode Selection -->
+                    <div class="form-group">
+                        <label class="form-label">Slicing & Beat Rhythm Mode</label>
+                        <div class="preset-buttons">
+                            <button class="preset-btn active" data-preset="auto" onclick="selectCutPreset('auto')">
+                                🎵 True Onset & Beat Sync (Peak Hits)
+                            </button>
+                            <button class="preset-btn" data-preset="fixed_2s" onclick="selectCutPreset('fixed_2s')">
+                                ⏱️ Fixed 2-Second Cuts
+                            </button>
+                            <button class="preset-btn" data-preset="fixed_3s" onclick="selectCutPreset('fixed_3s')">
+                                ⏱️ Fixed 3-Second Cuts
+                            </button>
+                            <button class="preset-btn" data-preset="fast" onclick="selectCutPreset('fast')">
+                                ⚡ Fast 1-Second Cuts
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Cut Interval Slider -->
+                    <div class="form-group">
+                        <div class="label-row">
+                            <label class="form-label">Minimum Cut Interval</label>
+                            <span class="value-badge gradient-badge" id="minIntervalVal">1.2s</span>
+                        </div>
+                        <input type="range" id="minInterval" class="gradient-slider" min="0.5" max="5.0" step="0.1" value="1.2" oninput="updateMinIntervalVal(this.value)">
+                    </div>
+
+                    <!-- Transition Effects (Multi-Transition Supported!) -->
+                    <div class="form-group">
+                        <label class="form-label">Transition Style Engine</label>
+                        <div class="preset-buttons">
+                            <button class="trans-btn active" data-trans="mixed" onclick="selectTransition('mixed')">
+                                🔀 Dynamic Mixed Pro Transitions (CapCut Style)
+                            </button>
+                            <button class="trans-btn" data-trans="crossfade" onclick="selectTransition('crossfade')">
+                                ✨ Smooth Crossfade
+                            </button>
+                            <button class="trans-btn" data-trans="fade" onclick="selectTransition('fade')">
+                                🖤 Fade to Black
+                            </button>
+                            <button class="trans-btn" data-trans="none" onclick="selectTransition('none')">
+                                ✂️ Clean Cut
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Transition Duration Slider -->
+                    <div class="form-group">
+                        <div class="label-row">
+                            <label class="form-label">Transition Crossfade Duration</label>
+                            <span class="value-badge gradient-badge" id="transDurVal">0.5s</span>
+                        </div>
+                        <input type="range" id="transitionDuration" class="gradient-slider" min="0.1" max="1.0" step="0.1" value="0.5" oninput="document.getElementById('transDurVal').innerText = this.value + 's'">
+                    </div>
+
+                    <!-- Aspect Ratio & Color Filter Settings -->
+                    <div class="controls-grid-2col">
+                        <div class="form-group">
+                            <label class="form-label">Canvas Aspect Ratio</label>
+                            <select id="aspectRatioSelect" class="form-select">
+                                <option value="16:9" selected>🖥️ 16:9 Landscape (YouTube / TV)</option>
+                                <option value="9:16">📱 9:16 Vertical (TikTok / Reels / Shorts)</option>
+                                <option value="1:1">🟦 1:1 Square (Instagram Feed)</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label">Color Grading Style Filter</label>
+                            <select id="colorFilterSelect" class="form-select">
+                                <option value="none" selected>✨ None (Original Colors)</option>
+                                <option value="cinematic">🎬 Cinematic Warmth & Contrast</option>
+                                <option value="cyberpunk">⚡ Cyberpunk (Teal & Magenta)</option>
+                                <option value="vintage">📜 Sepia Vintage Look</option>
+                                <option value="vibrant">🌈 Vibrant Color Boost</option>
+                                <option value="monochrome">🔳 Black & White Monochrome</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="action-row">
+                    <button id="analyzeBtn" class="btn btn-gradient-secondary" onclick="analyzeAudioBeats()" disabled>
+                        🔍 Detect Onset & Beat Timestamps
+                    </button>
+                </div>
+
+                <!-- Timeline Visualizer Box -->
+                <div id="beatResults" class="timeline-visual-box" style="display: none;">
+                    <div class="timeline-stats">
+                        <div class="stat-pill">BPM: <strong id="bpmVal">--</strong></div>
+                        <div class="stat-pill">Duration: <strong id="durationVal">--</strong></div>
+                        <div class="stat-pill">Rhythm Hits: <strong id="cutsCount">--</strong></div>
+                    </div>
+
+                    <div class="timeline-tracks">
+                        <div class="track-title">Video Cuts & Multi-Transitions</div>
+                        <div class="track-bar video-bar" id="videoTimelineTrack"></div>
+                        <div class="track-title" style="margin-top: 10px;">Audio Onset Rhythm Hits</div>
+                        <div class="track-bar audio-bar" id="audioTimelineTrack"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECTION 3: RENDER & OUTPUT PREVIEW -->
+            <section class="studio-card">
+                <div class="card-header">
+                    <div class="step-badge">3</div>
+                    <div>
+                        <h2>Generate Video & Preview Output</h2>
+                        <p class="card-desc">Render your final automated beat-synced video with multi-transitions and color grading.</p>
+                    </div>
+                </div>
+
+                <div class="render-section-body">
+                    <button id="renderBtn" class="btn btn-gradient-hero" onclick="startRender()" disabled>
+                        🚀 Generate Automated Video
+                    </button>
+
+                    <!-- Real-time Progress Monitor -->
+                    <div id="progressArea" class="progress-container" style="display: none;">
+                        <div class="progress-text-row">
+                            <span id="progressText">Processing video segments...</span>
+                            <span id="progressPct" class="pct-text">0%</span>
+                        </div>
+                        <div class="progress-track">
+                            <div id="progressBar" class="progress-fill" style="width: 0%;"></div>
+                        </div>
+                    </div>
+
+                    <!-- Output Preview & Download -->
+                    <div id="previewArea" class="output-preview-box" style="display: none;">
+                        <h3 class="preview-title">✨ Finished Video Preview</h3>
+                        <div class="player-wrapper">
+                            <video id="outputVideoPlayer" controls style="width: 100%; border-radius: 12px;"></video>
+                        </div>
+                        <div class="download-action-row">
+                            <a id="downloadBtn" href="#" class="btn btn-gradient-success" download>
+                                ⬇️ Download Finished MP4 Video
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Hidden state elements -->
+    <input type="hidden" id="beatPreset" value="auto">
+    <input type="hidden" id="transitionType" value="mixed">
+
+    <script src="app.js"></script>
+</body>
+</html>

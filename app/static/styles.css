@@ -1,0 +1,653 @@
+/* ==========================================================================
+   BeatSync Studio - Professional Gradient Dark Theme
+   ========================================================================== */
+
+:root {
+    --bg-dark: #0b0d14;
+    --card-bg: #141724;
+    --card-border: #20263a;
+    --text-primary: #f8fafc;
+    --text-secondary: #94a3b8;
+    --text-muted: #64748b;
+    
+    /* Vibrant Gradients */
+    --grad-primary: linear-gradient(135deg, #8b5cf6 0%, #ec4899 50%, #f43f5e 100%);
+    --grad-secondary: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    --grad-success: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    --grad-cyan: linear-gradient(135deg, #06b6d4 0%, #3b82f6 100%);
+    --grad-badge: linear-gradient(135deg, #8b5cf6 0%, #d946ef 100%);
+    
+    --radius-sm: 8px;
+    --radius-md: 14px;
+    --radius-lg: 20px;
+    --font-sans: 'Plus Jakarta Sans', -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-dark);
+    color: var(--text-primary);
+    line-height: 1.6;
+    min-height: 100vh;
+    padding: 24px 16px;
+    background-image: 
+        radial-gradient(at 0% 0%, rgba(139, 92, 246, 0.12) 0px, transparent 50%),
+        radial-gradient(at 100% 0%, rgba(236, 72, 153, 0.10) 0px, transparent 50%),
+        radial-gradient(at 50% 100%, rgba(6, 182, 212, 0.08) 0px, transparent 50%);
+    background-attachment: fixed;
+}
+
+.main-wrapper {
+    max-width: 900px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+/* ==========================================================================
+   Studio Header
+   ========================================================================== */
+.studio-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-md);
+    padding: 20px 28px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.logo-badge {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: var(--grad-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    box-shadow: 0 4px 15px rgba(236, 72, 153, 0.4);
+}
+
+.brand h1 {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+}
+
+.gradient-text {
+    background: var(--grad-primary);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.subtitle {
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.header-tag {
+    font-size: 12px;
+    font-weight: 700;
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    padding: 6px 14px;
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.live-pulse {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #38bdf8;
+    box-shadow: 0 0 10px #38bdf8;
+    animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+    0% { opacity: 0.4; }
+    50% { opacity: 1; }
+    100% { opacity: 0.4; }
+}
+
+/* ==========================================================================
+   Studio Section Cards
+   ========================================================================== */
+.content-container {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.studio-card {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-lg);
+    padding: 28px;
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.3);
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    transition: border-color 0.3s ease;
+}
+
+.studio-card:hover {
+    border-color: rgba(139, 92, 246, 0.3);
+}
+
+.card-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--card-border);
+}
+
+.step-badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--grad-badge);
+    color: #ffffff;
+    font-size: 16px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 4px 15px rgba(139, 92, 246, 0.4);
+}
+
+.card-header h2 {
+    font-size: 18px;
+    font-weight: 700;
+    color: #ffffff;
+    margin-bottom: 2px;
+}
+
+.card-desc {
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   Section 1: Upload Dropzones
+   ========================================================================== */
+.upload-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+}
+
+@media (max-width: 640px) {
+    .upload-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.dropzone-box {
+    border: 2px dashed var(--card-border);
+    border-radius: var(--radius-md);
+    padding: 24px 20px;
+    text-align: center;
+    background: rgba(8, 10, 15, 0.4);
+    transition: all 0.25s ease;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.dropzone-box:hover, .dropzone-box.dragover {
+    border-color: #8b5cf6;
+    background: rgba(139, 92, 246, 0.08);
+    transform: translateY(-2px);
+}
+
+.drop-icon-bg {
+    font-size: 32px;
+    margin-bottom: 10px;
+}
+
+.dropzone-box h3 {
+    font-size: 15px;
+    font-weight: 700;
+    color: #ffffff;
+    margin-bottom: 4px;
+}
+
+.dropzone-box p {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 14px;
+}
+
+.status-msg {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 12px;
+    word-break: break-all;
+}
+
+/* Clips Grid Section */
+.clips-section {
+    padding-top: 16px;
+    border-top: 1px solid var(--card-border);
+}
+
+.clips-section h3 {
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffffff;
+    margin-bottom: 4px;
+}
+
+.hint-text {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-bottom: 14px;
+}
+
+.clips-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
+}
+
+.clip-card-chip {
+    background: rgba(8, 10, 15, 0.6);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    transition: all 0.2s ease;
+}
+
+.clip-card-chip:hover {
+    border-color: #8b5cf6;
+    background: rgba(139, 92, 246, 0.08);
+}
+
+/* ==========================================================================
+   Section 2: Rhythm & Controls Layout
+   ========================================================================== */
+.controls-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.controls-grid-2col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+
+@media (max-width: 640px) {
+    .controls-grid-2col {
+        grid-template-columns: 1fr;
+    }
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.form-label {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+}
+
+.form-select {
+    background: rgba(8, 10, 15, 0.7);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-sm);
+    color: #ffffff;
+    padding: 12px 14px;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.2s ease;
+}
+
+.form-select:focus {
+    border-color: #8b5cf6;
+}
+
+.label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.value-badge {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: #ffffff;
+    padding: 3px 10px;
+    border-radius: 6px;
+}
+
+.gradient-badge {
+    background: var(--grad-cyan);
+    box-shadow: 0 2px 10px rgba(6, 182, 212, 0.3);
+}
+
+.preset-buttons {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+}
+
+.preset-btn, .trans-btn {
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    background: rgba(8, 10, 15, 0.5);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-sm);
+    padding: 12px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-align: center;
+}
+
+.preset-btn:hover, .trans-btn:hover {
+    border-color: var(--text-secondary);
+    color: #ffffff;
+}
+
+.preset-btn.active, .trans-btn.active {
+    background: var(--grad-secondary);
+    border-color: transparent;
+    color: #ffffff;
+    font-weight: 700;
+    box-shadow: 0 4px 15px rgba(99, 102, 241, 0.4);
+}
+
+.gradient-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--card-border);
+    outline: none;
+}
+
+.gradient-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--grad-primary);
+    cursor: pointer;
+    box-shadow: 0 0 10px rgba(236, 72, 153, 0.6);
+    transition: transform 0.15s ease;
+}
+
+.gradient-slider::-webkit-slider-thumb:hover {
+    transform: scale(1.25);
+}
+
+.action-row {
+    display: flex;
+    justify-content: flex-end;
+}
+
+/* Timeline Visualizer */
+.timeline-visual-box {
+    background: rgba(8, 10, 15, 0.6);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-md);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.timeline-stats {
+    display: flex;
+    gap: 12px;
+}
+
+.stat-pill {
+    font-size: 12px;
+    color: var(--text-secondary);
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    padding: 4px 12px;
+    border-radius: 20px;
+}
+
+.stat-pill strong {
+    color: #38bdf8;
+    font-family: var(--font-mono);
+}
+
+.track-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+}
+
+.track-bar {
+    height: 28px;
+    background: rgba(8, 10, 15, 0.9);
+    border-radius: 6px;
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--card-border);
+}
+
+.audio-bar {
+    height: 14px;
+    background: rgba(139, 92, 246, 0.12);
+}
+
+.beat-marker {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: #ec4899;
+    box-shadow: 0 0 8px #ec4899;
+}
+
+.timeline-clip-block {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+/* ==========================================================================
+   Section 3: Render & Preview
+   ========================================================================== */
+.render-section-body {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.progress-container {
+    background: rgba(8, 10, 15, 0.6);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-md);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.progress-text-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.pct-text {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    color: #ec4899;
+}
+
+.progress-track {
+    height: 10px;
+    background: var(--card-border);
+    border-radius: 5px;
+    overflow: hidden;
+}
+
+.progress-fill {
+    height: 100%;
+    background: var(--grad-primary);
+    transition: width 0.3s ease;
+}
+
+.output-preview-box {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--card-border);
+}
+
+.preview-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.player-wrapper {
+    background: #000000;
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    border: 1px solid var(--card-border);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+
+.download-action-row {
+    margin-top: 6px;
+}
+
+/* ==========================================================================
+   Vibrant Gradient Buttons
+   ========================================================================== */
+.btn {
+    font-family: var(--font-sans);
+    font-weight: 700;
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 10px 18px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 13px;
+    text-decoration: none;
+    outline: none;
+}
+
+.btn-secondary {
+    background: rgba(30, 36, 54, 0.8);
+    color: #ffffff;
+    border: 1px solid var(--card-border);
+}
+
+.btn-secondary:hover {
+    background: rgba(40, 48, 72, 1);
+    border-color: var(--text-secondary);
+}
+
+.btn-gradient-secondary {
+    background: var(--grad-secondary);
+    color: #ffffff;
+    box-shadow: 0 4px 15px rgba(99, 102, 241, 0.3);
+}
+
+.btn-gradient-secondary:hover:not(:disabled) {
+    box-shadow: 0 6px 20px rgba(139, 92, 246, 0.5);
+    transform: translateY(-1px);
+}
+
+.btn-gradient-hero {
+    background: var(--grad-primary);
+    color: #ffffff;
+    font-size: 16px;
+    padding: 16px 24px;
+    border-radius: var(--radius-md);
+    box-shadow: 0 6px 25px rgba(236, 72, 153, 0.4);
+    width: 100%;
+}
+
+.btn-gradient-hero:hover:not(:disabled) {
+    box-shadow: 0 8px 30px rgba(236, 72, 153, 0.6);
+    transform: translateY(-2px);
+}
+
+.btn-gradient-success {
+    background: var(--grad-success);
+    color: #ffffff;
+    font-size: 15px;
+    padding: 14px 22px;
+    border-radius: var(--radius-md);
+    box-shadow: 0 6px 20px rgba(16, 185, 129, 0.4);
+    width: 100%;
+}
+
+.btn-gradient-success:hover {
+    box-shadow: 0 8px 25px rgba(16, 185, 129, 0.6);
+    transform: translateY(-1px);
+}
+
+.btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    transform: none !important;
+    box-shadow: none !important;
+}

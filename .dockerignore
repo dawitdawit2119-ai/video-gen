@@ -1,0 +1,12 @@
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.git/
+.gitignore
+uploads/*
+exports/*
+!uploads/.gitkeep
+!exports/.gitkeep
