@@ -2,8 +2,8 @@ import os
 from datetime import datetime, timezone
 
 import sqlalchemy as sa
-from sqlalchemy import (JSON, BigInteger, Column, DateTime, Float, Integer,
-                        String, Text, create_engine)
+from sqlalchemy import (JSON, BigInteger, Boolean, Column, DateTime, Float,
+                        Integer, String, Text, create_engine)
 from sqlalchemy.orm import declarative_base, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -29,10 +29,31 @@ def utc_now():
     return datetime.now(timezone.utc)
 
 
+class UserRecord(Base):
+    __tablename__ = "users"
+
+    id = Column(String, primary_key=True)
+    email = Column(String, nullable=False, unique=True, index=True)
+    password_hash = Column(String, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+
+
+class ProjectRecord(Base):
+    __tablename__ = "projects"
+
+    id = Column(String, primary_key=True)
+    user_id = Column(String, nullable=True, index=True)  # NULL = anonymous
+    name = Column(String, nullable=False)
+    state = Column(JSON, nullable=False)  # full editor state snapshot
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+
 class MediaFileRecord(Base):
     __tablename__ = "media_files"
 
     id = Column(String, primary_key=True)
+    user_id = Column(String, nullable=True, index=True)
     original_filename = Column(String, nullable=False)
     stored_filename = Column(String, nullable=False)
     file_type = Column(String, nullable=False)  # 'audio' or 'video'
@@ -48,6 +69,7 @@ class RenderTaskRecord(Base):
     __tablename__ = "render_tasks"
 
     task_id = Column(String, primary_key=True)
+    user_id = Column(String, nullable=True, index=True)
     status = Column(String, nullable=False, default="queued")
     # queued | processing | completed | failed | canceled
     progress = Column(Float, default=0.0)
@@ -62,6 +84,9 @@ class RenderTaskRecord(Base):
     aspect_ratio = Column(String, default="16:9")
     color_filter = Column(String, default="none")
     quality = Column(String, default="standard")
+    beat_effect = Column(String, default="none")
+    speed_ramp = Column(Boolean, default=False)
+    smart_selection = Column(Boolean, default=True)
     seed = Column(Integer, nullable=True)
     output_filename = Column(String, nullable=True)
     minio_bucket = Column(String, nullable=True)
@@ -78,7 +103,7 @@ def _ensure_columns():
     migration tool (Alembic) should replace this if the schema evolves further.
     """
     inspector = sa.inspect(engine)
-    for table in (MediaFileRecord.__table__, RenderTaskRecord.__table__):
+    for table in Base.metadata.tables.values():
         if not inspector.has_table(table.name):
             continue
         existing = {col["name"] for col in inspector.get_columns(table.name)}

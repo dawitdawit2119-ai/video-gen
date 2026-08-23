@@ -104,29 +104,110 @@ def _fmt(value: float) -> str:
     return f"{value:.4f}"
 
 
+def _quote_expr(expr: str) -> str:
+    """Quote a per-frame expression for use inside a filter graph."""
+    return "'" + expr.replace(",", "\\,") + "'"
+
+
+def _pulse_expr(beat_times: Sequence[float], amp: float, decay: float,
+                oscillate: float = 0.0) -> str:
+    """Sum of exponentially-decaying pulses fired at each beat time."""
+    terms = []
+    for b in beat_times:
+        term = f"gte(t,{_fmt(b)})*exp(-{decay}*(t-{_fmt(b)}))"
+        if oscillate:
+            term += f"*sin({oscillate}*(t-{_fmt(b)}))"
+        terms.append(term)
+    return f"{amp}*({'+'.join(terms)})" if terms else "0"
+
+
+def _effect_beats(beats: Sequence[float], limit: int = 150) -> List[float]:
+    """Interior beats to fire effects on, evenly thinned past the cap."""
+    interior = list(beats[1:-1])
+    if len(interior) <= limit:
+        return interior
+    step = len(interior) / limit
+    return [interior[int(i * step)] for i in range(limit)]
+
+
+def _beat_effect_graph(effect: str, beats: Sequence[float],
+                       width: int, height: int) -> Optional[str]:
+    """Filter fragment applying flash/zoom/shake pulses on the beat hits."""
+    hits = _effect_beats(beats)
+    if effect == "none" or not hits:
+        return None
+
+    flash = f"eq=brightness={_quote_expr(_pulse_expr(hits, 0.32, 18))}:eval=frame"
+
+    # Zoom: scale w/h support per-frame 't' with eval=frame (crop w/h do not);
+    # dimensions are forced even for yuv420p, then a center-crop restores the
+    # canvas so the pulse reads as a punch-in.
+    zoom_factor = f"(1+0.10*({_pulse_expr(hits, 1.0, 12)}))"
+    zoom = (
+        f"scale=w={_quote_expr(f'2*trunc(iw*{zoom_factor}/2)')}"
+        f":h={_quote_expr(f'2*trunc(ih*{zoom_factor}/2)')}:eval=frame,"
+        f"crop={width}:{height}"
+    )
+
+    # Shake: crop x/y ARE per-frame expressions; crop size stays static & even.
+    shake_x = _quote_expr(f"(iw-ow)/2+iw*0.02*({_pulse_expr(hits, 1.0, 20, 55)})")
+    shake_y = _quote_expr(f"(ih-oh)/2+ih*0.02*({_pulse_expr(hits, 1.0, 20, 47)})")
+    shake = (f"crop=w='2*trunc(iw*0.47)':h='2*trunc(ih*0.47)'"
+             f":x={shake_x}:y={shake_y},scale={width}:{height}")
+
+    if effect == "flash":
+        return flash
+    if effect == "zoom":
+        return zoom
+    if effect == "shake":
+        return shake
+    if effect == "mixed":
+        soft_flash = (f"eq=brightness={_quote_expr(_pulse_expr(hits, 0.22, 18))}"
+                      f":eval=frame")
+        return f"{zoom},{soft_flash}"
+    return None
+
+
 def _input_args(segments) -> List[str]:
     args: List[str] = []
     for seg, path in segments:
         if seg.loop:
             # Source is shorter than the needed length: loop it at input level.
-            args += ["-stream_loop", "-1", "-t", _fmt(seg.length + 0.5), "-i", path]
+            args += ["-stream_loop", "-1", "-t", _fmt(seg.src_length + 0.5), "-i", path]
         else:
-            args += ["-ss", _fmt(seg.src_start), "-t", _fmt(seg.length + 0.5), "-i", path]
+            args += ["-ss", _fmt(seg.src_start), "-t", _fmt(seg.src_length + 0.5),
+                     "-i", path]
     return args
 
 
+def _segment_chain(seg, k: int, width: int, height: int, fps: int) -> str:
+    """Per-input normalization chain, with optional 2x-opening speed ramp."""
+    chain = (
+        f"[{k}:v]fps={fps},scale={width}:{height}:force_original_aspect_ratio=increase,"
+        f"crop={width}:{height},setsar=1"
+    )
+    if seg.ramp and seg.src_length > seg.length + 0.01:
+        # Opening plays at 2x: fast phase consumes twice the extra source.
+        fast_src = 2 * (seg.src_length - seg.length)
+        remap = f"if(lt(T,{_fmt(fast_src)}),T/2,T-{_fmt(fast_src / 2)})/TB"
+        chain += f",setpts={_quote_expr(remap)},fps={fps}"
+    # settb LAST: the fps filter rewrites the timebase, and xfade requires
+    # every input to share one.
+    chain += (f",trim=duration={_fmt(seg.length)},setpts=PTS-STARTPTS,"
+              f"settb=AVTB,format=yuv420p[v{k}]")
+    return chain
+
+
 def _build_filter_graph(plan, width: int, height: int, fps: int,
-                        color_filter: str, audio_input_index: int) -> str:
-    """Compose the full filter graph: normalize inputs, xfade chain, color, audio."""
+                        color_filter: str, beat_effect: str,
+                        audio_input_index: int) -> str:
+    """Compose the full filter graph: normalize inputs, xfade chain, beat
+    effects, color grade, audio."""
     lines: List[str] = []
     n = len(plan.segments)
 
     for k, seg in enumerate(plan.segments):
-        lines.append(
-            f"[{k}:v]fps={fps},scale={width}:{height}:force_original_aspect_ratio=increase,"
-            f"crop={width}:{height},setsar=1,settb=AVTB,"
-            f"trim=duration={_fmt(seg.length)},setpts=PTS-STARTPTS,format=yuv420p[v{k}]"
-        )
+        lines.append(_segment_chain(seg, k, width, height, fps))
 
     if n == 1:
         last_label = "v0"
@@ -148,11 +229,15 @@ def _build_filter_graph(plan, width: int, height: int, fps: int,
             prev = out
         last_label = prev
 
+    finishing = []
+    effect_graph = _beat_effect_graph(beat_effect, plan.beats, width, height)
+    if effect_graph:
+        finishing.append(effect_graph)
     color_graph = COLOR_FILTER_GRAPHS.get(color_filter)
     if color_graph:
-        lines.append(f"[{last_label}]{color_graph},format=yuv420p[vout]")
-    else:
-        lines.append(f"[{last_label}]format=yuv420p[vout]")
+        finishing.append(color_graph)
+    finishing.append("format=yuv420p")
+    lines.append(f"[{last_label}]{','.join(finishing)}[vout]")
 
     total = plan.total_duration
     fade_start = max(0.0, total - 0.8)
@@ -206,6 +291,9 @@ def render_ffmpeg(
     quality: str = "standard",
     seed: Optional[int] = None,
     segment_clips: Optional[Sequence[Optional[int]]] = None,
+    beat_effect: str = "none",
+    speed_ramp: bool = False,
+    smart_selection: bool = True,
     progress_callback: ProgressCallback = None,
 ) -> Dict[str, Any]:
     """Render the beat-synced montage with a single ffmpeg pass."""
@@ -224,6 +312,13 @@ def render_ffmpeg(
     if not audio_info["has_audio"]:
         raise ValueError("Audio file has no audio stream.")
 
+    source_windows = None
+    if smart_selection:
+        if progress_callback:
+            progress_callback(5.0, "Scanning clips for shots & black frames...")
+        from app.scene_analysis import good_windows  # deferred: avoids cycle
+        source_windows = good_windows(paths)
+
     plan = plan_segments(
         beat_times, durations,
         transition_type=transition_type,
@@ -231,6 +326,8 @@ def render_ffmpeg(
         randomize_clips=randomize_clips,
         seed=seed,
         segment_clips=segment_clips,
+        source_windows=source_windows,
+        speed_ramp=speed_ramp,
     )
     # Never render past the end of the audio track.
     if audio_info["duration"] > 0:
@@ -245,7 +342,7 @@ def render_ffmpeg(
 
     seg_inputs = [(seg, paths[seg.source]) for seg in plan.segments]
     graph = _build_filter_graph(
-        plan, width, height, quality_cfg["fps"], color_filter,
+        plan, width, height, quality_cfg["fps"], color_filter, beat_effect,
         audio_input_index=len(seg_inputs),
     )
 

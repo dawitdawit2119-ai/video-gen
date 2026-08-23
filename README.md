@@ -12,27 +12,37 @@ MoviePy fallback. Media lives in **MinIO S3 object storage**, task tracking in
 ## ✨ Features
 
 - **Beat & onset detection** — librosa onset-strength peaks + beat tracking,
-  with per-onset strength scores returned to the UI.
+  with per-onset strength scores and musical slicing modes: onset sync,
+  every beat, every bar, and "on drops" (strongest hits only).
 - **Interactive waveform editor** — drag, add, and delete cut markers directly
   on the waveform; markers snap to detected onsets; click to audition.
 - **Exact beat-aligned transitions** — transitions are centered on beat
   boundaries via a shared segment planner, so cuts never drift off the grid.
 - **ffmpeg xfade render engine** — crossfades, fades, wipes, slides, and more
   encoded in a single ffmpeg pass (with automatic MoviePy fallback).
+- **Beat-matched effects & speed ramps** — flash, zoom-punch, and shake pulses
+  fired exactly on the beat hits, plus 2x speed ramps into cuts.
+- **Smart clip selection** — a fast ffmpeg scene/black-frame scan steers
+  segment picks inside shots and away from black frames (cached per clip).
 - **Per-cut clip control & seeded shuffle** — pin any clip to any cut; renders
   are reproducible via a shuffle seed.
-- **Quick preview & quality presets** — 480p instant previews, 720p standard,
-  1080p high-quality finals.
+- **Quick preview & quality presets** — 480p instant previews, then 720p,
+  1080p, or 4K finals.
 - **Aspect ratios** — 16:9, 9:16 vertical (TikTok/Reels/Shorts), 1:1 square.
 - **Color grading** — cinematic, cyberpunk, vintage sepia, vibrant, monochrome.
-- **Robust job execution** — bounded pool of render worker processes,
-  cancellation, live progress over Server-Sent Events, and automatic reaping of
-  tasks interrupted by a restart.
+- **Distributed render queue** — RQ workers on Redis (scale with
+  `--scale beatsync-worker=N`), automatic retries, cancellation, live progress
+  over Server-Sent Events, and stale/stuck task reaping. Falls back to a
+  bounded local worker-process pool when Redis is absent.
+- **Accounts & projects** — optional sign-in (scrypt + signed session cookies)
+  scoping media, renders, and saved projects per user; the full editor state
+  can be saved and reloaded as named projects.
 - **Render history** — recent renders listed in the studio with replay and
   download.
-- **MinIO + PostgreSQL** — object storage for media (with presigned playback
-  URLs) and full task/metadata persistence; the app degrades gracefully to
-  local disk when MinIO is unavailable.
+- **MinIO + PostgreSQL + Alembic** — object storage for media (with presigned
+  playback URLs), full task/metadata persistence, and versioned schema
+  migrations (`python -m app.migrate`, run automatically in Docker); the app
+  degrades gracefully to local disk when MinIO is unavailable.
 
 ---
 
@@ -50,13 +60,17 @@ Key environment variables (see `docker-compose.yml`):
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
 | `RENDER_ENGINE` | `auto` | `auto` / `ffmpeg` / `moviepy` |
-| `MAX_CONCURRENT_RENDERS` | `2` | Render worker process pool size |
+| `REDIS_URL` | unset | Enables the distributed RQ render queue |
+| `MAX_CONCURRENT_RENDERS` | `2` | Local worker pool size (no-Redis mode) |
+| `RENDER_RETRIES` | `1` | Automatic retries per failed render |
 | `MAX_UPLOAD_MB` | `500` | Upload size cap |
 | `RETENTION_HOURS` | `24` | Local media cache retention |
 | `MINIO_PUBLIC_ENDPOINT` | `localhost:9005` | Browser-reachable MinIO host for presigned URLs |
+| `SECRET_KEY` | random | Session-cookie signing key (set in production) |
 
 Credentials can be overridden with a `.env` file next to `docker-compose.yml`
-(`POSTGRES_PASSWORD`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`).
+(`POSTGRES_PASSWORD`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `SECRET_KEY`).
+Scale render throughput with `docker compose up -d --scale beatsync-worker=4`.
 
 ---
 

@@ -37,6 +37,9 @@ def render_beat_synced_video(
     quality: str = "standard",
     seed: Optional[int] = None,
     segment_clips: Optional[Sequence[Optional[int]]] = None,
+    beat_effect: str = "none",
+    speed_ramp: bool = False,
+    smart_selection: bool = True,
     progress_callback: ProgressCallback = None,
 ) -> Dict[str, Any]:
     """Render a beat-synced montage, preferring the ffmpeg engine.
@@ -61,6 +64,9 @@ def render_beat_synced_video(
         quality=quality,
         seed=seed,
         segment_clips=segment_clips,
+        beat_effect=beat_effect,
+        speed_ramp=speed_ramp,
+        smart_selection=smart_selection,
         progress_callback=progress_callback,
     )
 
@@ -127,21 +133,48 @@ def _transition_effect(vfx_mod, name: Optional[str], td: float):
     return vfx_mod.CrossFadeIn(td)
 
 
+def _flash_transform(beat_times: Sequence[float]):
+    """Per-frame brightness pulse on beat hits (fallback beat effect)."""
+    hits = np.array([b for b in beat_times[1:-1]])
+
+    def transform(get_frame, t):
+        frame = get_frame(t)
+        if hits.size == 0:
+            return frame
+        deltas = t - hits
+        active = deltas[(deltas >= 0) & (deltas < 0.4)]
+        if active.size == 0:
+            return frame
+        boost = 1.0 + 0.35 * float(np.exp(-18 * active.min()))
+        return np.clip(frame.astype(np.float32) * boost, 0, 255).astype("uint8")
+    return transform
+
+
 def _render_moviepy(
     audio_path, video_paths, beat_times, output_path,
     transition_type, transition_duration, aspect_ratio, color_filter,
-    randomize_clips, quality, seed, segment_clips, progress_callback,
+    randomize_clips, quality, seed, segment_clips,
+    beat_effect, speed_ramp, smart_selection, progress_callback,
 ) -> Dict[str, Any]:
     from moviepy import (AudioFileClip, CompositeVideoClip, VideoFileClip,
-                         concatenate_videoclips, vfx)
+                         afx, concatenate_videoclips, vfx)
 
     if progress_callback:
         progress_callback(5.0, "Loading video & audio assets...")
 
+    source_windows = None
+    if smart_selection:
+        try:
+            from app.scene_analysis import good_windows
+            source_windows = good_windows(list(video_paths))
+        except Exception as err:
+            print(f"Scene scan unavailable: {err}")
+
     sources: List[VideoFileClip] = []
+    loaded_windows = []
     quality_cfg = QUALITY_PRESETS.get(quality, QUALITY_PRESETS["standard"])
     width = height = None
-    for vp in video_paths:
+    for idx, vp in enumerate(video_paths):
         try:
             clip = VideoFileClip(vp)
             if width is None:
@@ -150,6 +183,8 @@ def _render_moviepy(
             if color_filter != "none":
                 clip = clip.image_transform(_color_filter_frame(color_filter))
             sources.append(clip)
+            loaded_windows.append(
+                source_windows[idx] if source_windows else [])
         except Exception as err:
             print(f"Error loading clip {vp}: {err}")
 
@@ -158,6 +193,8 @@ def _render_moviepy(
 
     audio_clip = None
     try:
+        # Speed ramps are an ffmpeg-engine feature; the fallback plans without
+        # them so segment lengths stay exact.
         plan = plan_segments(
             beat_times, [c.duration for c in sources],
             transition_type=transition_type,
@@ -165,6 +202,8 @@ def _render_moviepy(
             randomize_clips=randomize_clips,
             seed=seed,
             segment_clips=segment_clips,
+            source_windows=loaded_windows if any(loaded_windows) else None,
+            speed_ramp=False,
         )
         td = plan.transition_duration
 
@@ -186,10 +225,15 @@ def _render_moviepy(
 
         final_video = CompositeVideoClip(layers, size=(width, height))
 
+        if beat_effect != "none":
+            # The fallback approximates every beat effect as a flash pulse.
+            final_video = final_video.transform(_flash_transform(plan.beats))
+
         audio_clip = AudioFileClip(audio_path)
         total = min(plan.total_duration, audio_clip.duration)
         final_video = final_video.subclipped(0, total)
-        final_video = final_video.with_audio(audio_clip.subclipped(0, total))
+        track = audio_clip.subclipped(0, total).with_effects([afx.AudioFadeOut(0.8)])
+        final_video = final_video.with_audio(track)
 
         if progress_callback:
             progress_callback(70.0, "Encoding final MP4 video...")

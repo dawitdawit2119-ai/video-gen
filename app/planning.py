@@ -31,14 +31,21 @@ TRANSITION_ALIASES = {
 MAX_TRANSITION_DURATION = 0.6
 MIN_SEGMENT_DURATION = 0.05
 
+# Speed ramp: a ramped segment plays its opening at 2x, consuming extra source.
+RAMP_EXTRA = 0.3          # extra source length as a fraction of output length
+RAMP_FAST_PORTION = 0.6   # fraction of *source* consumed by the 2x opening
+RAMP_PROBABILITY = 0.4    # chance a segment gets ramped when ramps are enabled
+
 QUALITY_PRESETS: Dict[str, Dict] = {
     "preview": {"height": 480, "preset": "ultrafast", "crf": 28, "fps": 24},
     "standard": {"height": 720, "preset": "veryfast", "crf": 23, "fps": 30},
     "high": {"height": 1080, "preset": "medium", "crf": 20, "fps": 30},
+    "ultra": {"height": 2160, "preset": "medium", "crf": 18, "fps": 30},
 }
 
 ASPECT_RATIOS = {"16:9", "9:16", "1:1", "original"}
 COLOR_FILTERS = {"none", "cinematic", "cyberpunk", "vintage", "vibrant", "monochrome"}
+BEAT_EFFECTS = {"none", "flash", "zoom", "shake", "mixed"}
 
 
 def _even(value: float) -> int:
@@ -66,11 +73,13 @@ class Segment:
     index: int          # cut number
     source: int         # index into the video source list
     src_start: float    # where to start reading in the source clip
-    length: float       # padded media length (core duration + transition padding)
+    length: float       # padded OUTPUT length (core duration + transition padding)
     out_start: float    # placement on the output timeline
     duration: float     # core beat-interval duration
     transition: Optional[str] = None  # transition INTO this segment (None = first)
     loop: bool = False  # source is shorter than needed and must loop
+    ramp: bool = False  # opening plays at 2x (speed ramp into the cut)
+    src_length: float = 0.0  # source media consumed (== length unless ramped)
 
 
 @dataclass
@@ -98,6 +107,22 @@ def normalize_beats(beat_times: Sequence[float]) -> List[float]:
     return kept
 
 
+def _pick_start_in_windows(rng: random.Random, windows, needed: float):
+    """Pick a start inside a usable window that fits `needed` seconds, weighted
+    by window length. Returns None when no window is large enough."""
+    fitting = [(s, e) for s, e in windows if e - s >= needed]
+    if not fitting:
+        return None
+    total = sum(e - s - needed for s, e in fitting) or 1e-6
+    roll = rng.uniform(0, total)
+    for s, e in fitting:
+        span = e - s - needed
+        if roll <= span:
+            return s + roll
+        roll -= span
+    return fitting[-1][0]
+
+
 def plan_segments(
     beat_times: Sequence[float],
     source_durations: Sequence[float],
@@ -106,8 +131,15 @@ def plan_segments(
     randomize_clips: bool = True,
     seed: Optional[int] = None,
     segment_clips: Optional[Sequence[Optional[int]]] = None,
+    source_windows: Optional[Sequence[Sequence[Tuple[float, float]]]] = None,
+    speed_ramp: bool = False,
 ) -> RenderPlan:
-    """Build a deterministic cut plan mapping beat intervals to source sub-clips."""
+    """Build a deterministic cut plan mapping beat intervals to source sub-clips.
+
+    ``source_windows`` (per-source lists of good (start, end) intervals from
+    scene analysis) steers segment starts away from shot boundaries and black
+    frames. ``speed_ramp`` marks a share of segments to open at 2x speed.
+    """
     if not source_durations:
         raise ValueError("At least one video clip must be provided.")
 
@@ -142,13 +174,32 @@ def plan_segments(
         if source is None:
             source = rng.randrange(n_sources) if randomize_clips else i % n_sources
 
+        # Consume the seeded roll unconditionally so toggling ramps on/off
+        # does not reshuffle every other segment for the same seed.
+        ramp_roll = rng.random()
+        ramp = speed_ramp and ramp_roll < RAMP_PROBABILITY
         src_dur = float(source_durations[source])
-        if src_dur > length + 0.01:
-            src_start = rng.uniform(0, src_dur - length)
-            loop = False
-        else:
-            src_start = 0.0
-            loop = src_dur < length
+        src_length = length * (1 + RAMP_EXTRA) if ramp else length
+        if ramp and src_dur < src_length:
+            ramp = False
+            src_length = length
+
+        windows = source_windows[source] if (
+            source_windows and source < len(source_windows)) else None
+        src_start = None
+        loop = False
+        if windows:
+            src_start = _pick_start_in_windows(rng, windows, src_length)
+        if src_start is None:
+            if src_dur > src_length + 0.01:
+                src_start = rng.uniform(0, src_dur - src_length)
+            else:
+                src_start = 0.0
+                loop = src_dur < src_length
+                if loop and ramp:
+                    ramp = False
+                    src_length = length
+                    loop = src_dur < src_length
 
         if i == 0 or td <= 0:
             transition = None
@@ -166,6 +217,8 @@ def plan_segments(
             duration=round(dur, 3),
             transition=transition,
             loop=loop,
+            ramp=ramp,
+            src_length=round(src_length, 3),
         ))
 
     return RenderPlan(

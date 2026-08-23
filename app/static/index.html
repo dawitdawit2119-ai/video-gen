@@ -25,6 +25,11 @@
             <g id="i-zap"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></g>
             <g id="i-sparkles"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></g>
             <g id="i-monitor"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></g>
+            <g id="i-user"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></g>
+            <g id="i-folder"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></g>
+            <g id="i-save"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></g>
+            <g id="i-trash"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></g>
+            <g id="i-logout"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></g>
         </defs>
     </svg>
 
@@ -40,9 +45,35 @@
                     <div class="brand-sub">Automated beat-synced video editing</div>
                 </div>
             </div>
-            <div class="status-badge"><span class="dot"></span> Engine active</div>
+            <div class="topbar-right">
+                <div class="status-badge"><span class="dot"></span> Engine active</div>
+                <div id="authArea" class="auth-area"></div>
+            </div>
         </div>
     </header>
+
+    <!-- Auth modal -->
+    <div id="authModal" class="modal-overlay" style="display: none;">
+        <div class="modal">
+            <div class="modal-head">
+                <span id="authModalTitle">Sign in</span>
+                <button class="icon-btn" onclick="closeAuthModal()"><svg class="icon" viewBox="0 0 24 24"><use href="#i-x"/></svg></button>
+            </div>
+            <div class="field">
+                <span class="field-label">Email</span>
+                <input type="email" id="authEmail" class="seed-input" placeholder="you@example.com" autocomplete="email">
+            </div>
+            <div class="field">
+                <span class="field-label">Password</span>
+                <input type="password" id="authPassword" class="seed-input" placeholder="At least 8 characters" autocomplete="current-password">
+            </div>
+            <div id="authError" class="auth-error" style="display: none;"></div>
+            <button id="authSubmitBtn" class="btn btn-primary btn-block" onclick="submitAuth()">Sign in</button>
+            <button id="authSwitchBtn" class="btn btn-ghost btn-block btn-sm" onclick="toggleAuthMode()">
+                New here? Create an account
+            </button>
+        </div>
+    </div>
 
     <div class="workspace">
         <!-- =========================== PIPELINE =========================== -->
@@ -106,6 +137,9 @@
                     <span class="field-label">Slicing mode</span>
                     <div class="seg-control">
                         <button class="seg-btn active" data-preset="auto" onclick="selectCutPreset('auto')">Onset & beat sync</button>
+                        <button class="seg-btn" data-preset="every_beat" onclick="selectCutPreset('every_beat')">Every beat</button>
+                        <button class="seg-btn" data-preset="every_bar" onclick="selectCutPreset('every_bar')">Every bar</button>
+                        <button class="seg-btn" data-preset="drops" onclick="selectCutPreset('drops')">On drops</button>
                         <button class="seg-btn" data-preset="fast" onclick="selectCutPreset('fast')">Fast 1s cuts</button>
                         <button class="seg-btn" data-preset="fixed_2s" onclick="selectCutPreset('fixed_2s')">Every 2s</button>
                         <button class="seg-btn" data-preset="fixed_3s" onclick="selectCutPreset('fixed_3s')">Every 3s</button>
@@ -137,6 +171,34 @@
                         <span class="value-mono" id="transDurVal">0.5s</span>
                     </div>
                     <input type="range" id="transitionDuration" class="slider" min="0.1" max="1.0" step="0.1" value="0.5" oninput="document.getElementById('transDurVal').innerText = this.value + 's'">
+                </div>
+
+                <div class="field-grid-2">
+                    <div class="field">
+                        <span class="field-label">Beat effect (on the hits)</span>
+                        <select id="beatEffectSelect" class="select">
+                            <option value="none" selected>None</option>
+                            <option value="flash">Flash · brightness pulse</option>
+                            <option value="zoom">Zoom punch · scale pulse</option>
+                            <option value="shake">Shake · camera jolt</option>
+                            <option value="mixed">Mixed · zoom + flash</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <span class="field-label">Motion</span>
+                        <div class="toggle-col">
+                            <label class="toggle-row">
+                                <input type="checkbox" id="speedRampCheck">
+                                <span class="toggle-track"></span>
+                                <span class="toggle-label">Speed ramps into cuts</span>
+                            </label>
+                            <label class="toggle-row">
+                                <input type="checkbox" id="smartSelectCheck" checked>
+                                <span class="toggle-track"></span>
+                                <span class="toggle-label">Smart clip selection (avoid black frames & shot edges)</span>
+                            </label>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="field-grid-2">
@@ -207,7 +269,8 @@
                         <span class="field-label">Quality</span>
                         <select id="qualitySelect" class="select">
                             <option value="standard" selected>Standard · 720p, fast</option>
-                            <option value="high">High · 1080p, best quality</option>
+                            <option value="high">High · 1080p</option>
+                            <option value="ultra">Ultra · 4K</option>
                         </select>
                     </div>
                     <div class="field">
@@ -268,6 +331,19 @@
                         <svg class="icon" viewBox="0 0 24 24"><use href="#i-download"/></svg> Download MP4
                     </a>
                 </div>
+            </section>
+
+            <!-- Projects -->
+            <section class="card">
+                <div class="rail-title"><svg class="icon" viewBox="0 0 24 24"><use href="#i-folder"/></svg> Projects</div>
+                <div class="seed-row">
+                    <input type="text" id="projectNameInput" class="seed-input" placeholder="Project name" maxlength="120">
+                    <button id="saveProjectBtn" class="btn btn-soft" onclick="saveProject()" title="Save the current session as a project">
+                        <svg class="icon" viewBox="0 0 24 24"><use href="#i-save"/></svg> Save
+                    </button>
+                </div>
+                <div id="projectsEmpty" class="empty-note">No saved projects yet.</div>
+                <div id="projectsList" class="history-list"></div>
             </section>
 
             <!-- History -->

@@ -15,6 +15,7 @@ const state = {
     pollTimer: null,
     dragIndex: null,
     clickTimer: null,
+    currentProjectId: null,
 };
 
 const SNAP_WINDOW = 0.08;   // seconds; marker drag snaps to onsets within this
@@ -37,7 +38,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     $('audioPreview').addEventListener('timeupdate', updatePlayhead);
     window.addEventListener('resize', () => drawWaveform());
+    initAuth();
     loadGallery();
+    loadProjects();
 });
 
 function setupDragAndDrop() {
@@ -61,14 +64,25 @@ function setupDragAndDrop() {
 }
 
 // Small control handlers ----------------------------------------------------
+// Slicing presets: analysis mode + optional fixed minimum interval.
+const CUT_PRESETS = {
+    auto: { mode: 'auto' },
+    every_beat: { mode: 'every_beat' },
+    every_bar: { mode: 'every_bar' },
+    drops: { mode: 'drops' },
+    fast: { mode: 'auto', interval: 1.0 },
+    fixed_2s: { mode: 'auto', interval: 2.0 },
+    fixed_3s: { mode: 'auto', interval: 3.0 },
+};
+
 function selectCutPreset(presetKey) {
     document.querySelectorAll('.seg-btn[data-preset]').forEach((btn) =>
         btn.classList.toggle('active', btn.dataset.preset === presetKey));
     $('beatPreset').value = presetKey;
-    const interval = { fixed_2s: 2.0, fixed_3s: 3.0, fast: 1.0 }[presetKey];
-    if (interval) {
-        $('minInterval').value = interval;
-        updateMinIntervalVal(interval);
+    const preset = CUT_PRESETS[presetKey] || CUT_PRESETS.auto;
+    if (preset.interval) {
+        $('minInterval').value = preset.interval;
+        updateMinIntervalVal(preset.interval);
     }
 }
 
@@ -219,9 +233,11 @@ async function analyzeAudioBeats() {
     btn.disabled = true;
     btn.innerHTML = `${icon('search')} Analyzing rhythm…`;
 
+    const preset = CUT_PRESETS[$('beatPreset').value] || CUT_PRESETS.auto;
     const formData = new FormData();
     formData.append('audio_filename', state.audio.filename);
     formData.append('min_interval', parseFloat($('minInterval').value));
+    formData.append('mode', preset.mode);
 
     try {
         const res = await fetch('/api/analyze-audio', { method: 'POST', body: formData });
@@ -489,6 +505,9 @@ function buildRenderRequest(kind) {
         aspect_ratio: $('aspectRatioSelect').value,
         color_filter: $('colorFilterSelect').value,
         quality: kind === 'preview' ? 'preview' : $('qualitySelect').value,
+        beat_effect: $('beatEffectSelect').value,
+        speed_ramp: $('speedRampCheck').checked,
+        smart_selection: $('smartSelectCheck').checked,
         randomize_clips: true,
         seed: seedRaw === '' ? null : parseInt(seedRaw, 10),
         segment_clips: hasAssignments ? state.segmentClips : null,
@@ -699,4 +718,264 @@ function galleryCard(render) {
         actions.appendChild(err);
     }
     return row;
+}
+
+// Auth ----------------------------------------------------------------------
+let authMode = 'login';   // 'login' | 'register'
+let currentUser = null;
+
+async function initAuth() {
+    try {
+        const res = await fetch('/api/auth/me');
+        if (res.ok) currentUser = (await res.json()).email;
+    } catch (err) { /* anonymous */ }
+    renderAuthArea();
+}
+
+function renderAuthArea() {
+    const area = $('authArea');
+    area.innerHTML = '';
+    if (currentUser) {
+        const chip = document.createElement('span');
+        chip.className = 'user-chip';
+        chip.innerHTML = `${icon('user')} ${escapeHtml(currentUser)}`;
+        const outBtn = document.createElement('button');
+        outBtn.className = 'btn btn-ghost btn-sm';
+        outBtn.innerHTML = `${icon('logout')} Sign out`;
+        outBtn.addEventListener('click', signOut);
+        area.append(chip, outBtn);
+    } else {
+        const inBtn = document.createElement('button');
+        inBtn.className = 'btn btn-soft btn-sm';
+        inBtn.innerHTML = `${icon('user')} Sign in`;
+        inBtn.addEventListener('click', openAuthModal);
+        area.appendChild(inBtn);
+    }
+}
+
+function openAuthModal() {
+    authMode = 'login';
+    updateAuthModalMode();
+    $('authError').style.display = 'none';
+    $('authModal').style.display = 'flex';
+    $('authEmail').focus();
+}
+
+function closeAuthModal() {
+    $('authModal').style.display = 'none';
+}
+
+function toggleAuthMode() {
+    authMode = authMode === 'login' ? 'register' : 'login';
+    updateAuthModalMode();
+}
+
+function updateAuthModalMode() {
+    const login = authMode === 'login';
+    $('authModalTitle').innerText = login ? 'Sign in' : 'Create account';
+    $('authSubmitBtn').innerText = login ? 'Sign in' : 'Create account';
+    $('authSwitchBtn').innerText = login
+        ? 'New here? Create an account' : 'Have an account? Sign in';
+}
+
+async function submitAuth() {
+    const errEl = $('authError');
+    errEl.style.display = 'none';
+    try {
+        const res = await fetch(`/api/auth/${authMode}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                email: $('authEmail').value.trim(),
+                password: $('authPassword').value,
+            }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            const detail = Array.isArray(data.detail)
+                ? data.detail.map((d) => d.msg).join('; ') : data.detail;
+            throw new Error(detail || 'Authentication failed.');
+        }
+        currentUser = data.email;
+        $('authPassword').value = '';
+        closeAuthModal();
+        renderAuthArea();
+        loadGallery();
+        loadProjects();
+    } catch (err) {
+        errEl.innerText = err.message;
+        errEl.style.display = 'block';
+    }
+}
+
+async function signOut() {
+    try {
+        await fetch('/api/auth/logout', { method: 'POST' });
+    } catch (err) { /* cookie clear is best-effort */ }
+    currentUser = null;
+    state.currentProjectId = null;
+    renderAuthArea();
+    loadGallery();
+    loadProjects();
+}
+
+// Projects ------------------------------------------------------------------
+function captureProjectState() {
+    return {
+        audio: state.audio,
+        videos: state.videos,
+        beats: state.beats,
+        detectedBeats: state.detectedBeats,
+        candidates: state.candidates,
+        bpm: state.bpm,
+        duration: state.duration,
+        segmentClips: state.segmentClips,
+        settings: {
+            preset: $('beatPreset').value,
+            minInterval: $('minInterval').value,
+            transitionType: $('transitionType').value,
+            transitionDuration: $('transitionDuration').value,
+            aspectRatio: $('aspectRatioSelect').value,
+            colorFilter: $('colorFilterSelect').value,
+            beatEffect: $('beatEffectSelect').value,
+            speedRamp: $('speedRampCheck').checked,
+            smartSelection: $('smartSelectCheck').checked,
+            quality: $('qualitySelect').value,
+            seed: $('seedInput').value,
+        },
+    };
+}
+
+function applyProjectState(saved) {
+    state.audio = saved.audio || null;
+    state.videos = saved.videos || [];
+    state.beats = saved.beats || [];
+    state.detectedBeats = saved.detectedBeats || [];
+    state.candidates = saved.candidates || [];
+    state.bpm = saved.bpm || 0;
+    state.duration = saved.duration || 0;
+    state.segmentClips = saved.segmentClips
+        || new Array(Math.max(0, state.beats.length - 1)).fill(null);
+
+    const s = saved.settings || {};
+    if (s.preset) selectCutPreset(s.preset);
+    if (s.minInterval) {
+        $('minInterval').value = s.minInterval;
+        updateMinIntervalVal(s.minInterval);
+    }
+    if (s.transitionType) selectTransition(s.transitionType);
+    if (s.transitionDuration) {
+        $('transitionDuration').value = s.transitionDuration;
+        $('transDurVal').innerText = `${s.transitionDuration}s`;
+    }
+    if (s.aspectRatio) $('aspectRatioSelect').value = s.aspectRatio;
+    if (s.colorFilter) $('colorFilterSelect').value = s.colorFilter;
+    if (s.beatEffect) $('beatEffectSelect').value = s.beatEffect;
+    $('speedRampCheck').checked = !!s.speedRamp;
+    $('smartSelectCheck').checked = s.smartSelection !== false;
+    if (s.quality) $('qualitySelect').value = s.quality;
+    $('seedInput').value = s.seed || '';
+
+    if (state.audio) {
+        $('audioStatus').innerText = `✓ ${state.audio.original_name}`;
+        const preview = $('audioPreview');
+        preview.src = `/uploads/${state.audio.filename}`;
+        preview.style.display = 'block';
+    }
+    $('videosStatus').innerText = `✓ ${state.videos.length} clips loaded`;
+    renderClipsGrid();
+    checkReadyToAnalyze();
+
+    if (state.beats.length >= 2) {
+        $('bpmVal').innerText = state.bpm;
+        $('durationVal').innerText = `${state.duration}s`;
+        $('beatResults').style.display = 'flex';
+        loadWaveform().then(() => refreshBeatUI());
+    }
+    checkReadyToRender();
+}
+
+async function saveProject() {
+    const nameInput = $('projectNameInput');
+    const name = nameInput.value.trim() || 'Untitled project';
+    nameInput.value = name;
+    const body = JSON.stringify({ name, state: captureProjectState() });
+    const headers = { 'Content-Type': 'application/json' };
+    try {
+        const url = state.currentProjectId
+            ? `/api/projects/${state.currentProjectId}` : '/api/projects';
+        const res = await fetch(url, {
+            method: state.currentProjectId ? 'PUT' : 'POST', headers, body,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Save failed.');
+        state.currentProjectId = data.id;
+        loadProjects();
+    } catch (err) {
+        alert(`Could not save project: ${err.message}`);
+    }
+}
+
+async function loadProjects() {
+    try {
+        const res = await fetch('/api/projects');
+        if (!res.ok) return;
+        const data = await res.json();
+        const projects = data.projects || [];
+        $('projectsEmpty').style.display = projects.length ? 'none' : 'block';
+        const list = $('projectsList');
+        list.innerHTML = '';
+        projects.forEach((p) => list.appendChild(projectRow(p)));
+    } catch (err) {
+        console.error('Projects load error:', err);
+    }
+}
+
+function projectRow(project) {
+    const row = document.createElement('div');
+    row.className = 'history-row';
+    const when = project.updated_at
+        ? new Date(project.updated_at).toLocaleString() : '';
+    row.innerHTML = `
+        <span class="h-dot ${project.id === state.currentProjectId ? 'run' : 'ok'}"></span>
+        <div class="h-main">
+            <span class="h-kind">${escapeHtml(project.name)}</span>
+            <span class="h-meta">${escapeHtml(when)}</span>
+        </div>
+        <div class="h-actions"></div>`;
+    const actions = row.querySelector('.h-actions');
+
+    const openBtn = document.createElement('button');
+    openBtn.className = 'icon-btn';
+    openBtn.title = 'Open project';
+    openBtn.innerHTML = icon('folder');
+    openBtn.addEventListener('click', () => openProject(project.id));
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'icon-btn danger';
+    delBtn.title = 'Delete project';
+    delBtn.innerHTML = icon('trash');
+    delBtn.addEventListener('click', async () => {
+        if (!confirm(`Delete project "${project.name}"?`)) return;
+        await fetch(`/api/projects/${project.id}`, { method: 'DELETE' });
+        if (state.currentProjectId === project.id) state.currentProjectId = null;
+        loadProjects();
+    });
+
+    actions.append(openBtn, delBtn);
+    return row;
+}
+
+async function openProject(projectId) {
+    try {
+        const res = await fetch(`/api/projects/${projectId}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Load failed.');
+        state.currentProjectId = data.id;
+        $('projectNameInput').value = data.name;
+        applyProjectState(data.state || {});
+        loadProjects();
+    } catch (err) {
+        alert(`Could not open project: ${err.message}`);
+    }
 }

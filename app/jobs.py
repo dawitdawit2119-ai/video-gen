@@ -43,82 +43,101 @@ def _update_task(task_id: str, only_if_active: bool = True, **fields) -> None:
         db.close()
 
 
-def run_render_task(task_id: str, payload: Dict[str, Any]) -> None:
-    """Execute one render job end to end. Runs in a worker process (or thread).
-
-    Must stay a module-level function: worker processes are started with the
-    'spawn' method and need to pickle this reference.
-    """
-    from app.video_processor import render_beat_synced_video
-
+def _task_is_terminal(task_id: str) -> bool:
     db = SessionLocal()
     try:
         task = db.query(RenderTaskRecord).filter(
             RenderTaskRecord.task_id == task_id).first()
-        if task is None or task.status in TERMINAL_STATES:
-            return
+        return task is None or task.status in TERMINAL_STATES
     finally:
         db.close()
 
-    _update_task(task_id, status="processing",
-                 status_message="Preparing media files...")
+
+def _execute_render(task_id: str, payload: Dict[str, Any]) -> None:
+    from app.video_processor import render_beat_synced_video
 
     def update_progress(percent: float, message: str):
         _update_task(task_id, progress=round(percent, 1), status_message=message)
 
-    try:
-        audio_path = str(UPLOAD_DIR / payload["audio_filename"])
-        if not os.path.exists(audio_path):
-            download_file_from_minio(BUCKET_AUDIO, payload["audio_filename"], audio_path)
+    audio_path = str(UPLOAD_DIR / payload["audio_filename"])
+    if not os.path.exists(audio_path):
+        download_file_from_minio(BUCKET_AUDIO, payload["audio_filename"], audio_path)
 
-        video_paths = []
-        for name in payload["video_filenames"]:
-            path = str(UPLOAD_DIR / name)
-            if not os.path.exists(path):
-                download_file_from_minio(BUCKET_VIDEOS, name, path)
-            video_paths.append(path)
+    video_paths = []
+    for name in payload["video_filenames"]:
+        path = str(UPLOAD_DIR / name)
+        if not os.path.exists(path):
+            download_file_from_minio(BUCKET_VIDEOS, name, path)
+        video_paths.append(path)
 
-        output_filename = f"render_{task_id}.mp4"
-        output_path = str(EXPORT_DIR / output_filename)
+    output_filename = f"render_{task_id}.mp4"
+    output_path = str(EXPORT_DIR / output_filename)
 
-        result = render_beat_synced_video(
-            audio_path=audio_path,
-            video_paths=video_paths,
-            beat_times=payload["beat_times"],
-            output_path=output_path,
-            transition_type=payload.get("transition_type", "mixed"),
-            transition_duration=payload.get("transition_duration", 0.5),
-            aspect_ratio=payload.get("aspect_ratio", "16:9"),
-            color_filter=payload.get("color_filter", "none"),
-            randomize_clips=payload.get("randomize_clips", True),
-            quality=payload.get("quality", "standard"),
-            seed=payload.get("seed"),
-            segment_clips=payload.get("segment_clips"),
-            progress_callback=update_progress,
-        )
+    result = render_beat_synced_video(
+        audio_path=audio_path,
+        video_paths=video_paths,
+        beat_times=payload["beat_times"],
+        output_path=output_path,
+        transition_type=payload.get("transition_type", "mixed"),
+        transition_duration=payload.get("transition_duration", 0.5),
+        aspect_ratio=payload.get("aspect_ratio", "16:9"),
+        color_filter=payload.get("color_filter", "none"),
+        randomize_clips=payload.get("randomize_clips", True),
+        quality=payload.get("quality", "standard"),
+        seed=payload.get("seed"),
+        segment_clips=payload.get("segment_clips"),
+        beat_effect=payload.get("beat_effect", "none"),
+        speed_ramp=payload.get("speed_ramp", False),
+        smart_selection=payload.get("smart_selection", True),
+        progress_callback=update_progress,
+    )
 
-        minio_obj = try_upload_to_minio(
-            BUCKET_EXPORTS, output_filename, output_path, "video/mp4")
+    minio_obj = try_upload_to_minio(
+        BUCKET_EXPORTS, output_filename, output_path, "video/mp4")
 
-        _update_task(
-            task_id,
-            status="completed",
-            progress=100.0,
-            status_message="Render completed!",
-            output_filename=output_filename,
-            minio_bucket=BUCKET_EXPORTS if minio_obj else None,
-            minio_object_name=minio_obj,
-            seed=result.get("seed"),
-            finished_at=datetime.now(timezone.utc),
-        )
-    except Exception as err:
-        _update_task(
-            task_id,
-            status="failed",
-            error=str(err),
-            status_message=f"Render failed: {err}",
-            finished_at=datetime.now(timezone.utc),
-        )
+    _update_task(
+        task_id,
+        status="completed",
+        progress=100.0,
+        status_message="Render completed!",
+        output_filename=output_filename,
+        minio_bucket=BUCKET_EXPORTS if minio_obj else None,
+        minio_object_name=minio_obj,
+        seed=result.get("seed"),
+        finished_at=datetime.now(timezone.utc),
+    )
+
+
+def run_render_task(task_id: str, payload: Dict[str, Any]) -> None:
+    """Execute one render job end to end, with transparent retries.
+
+    Runs in a worker process (local backend) or an RQ worker (Redis backend).
+    Must stay a module-level function: both backends resolve it by import path.
+    """
+    if _task_is_terminal(task_id):
+        return
+
+    attempts = 1 + max(0, int(os.getenv("RENDER_RETRIES", "1")))
+    for attempt in range(1, attempts + 1):
+        _update_task(task_id, status="processing",
+                     status_message="Preparing media files..." if attempt == 1
+                     else f"Retrying render (attempt {attempt}/{attempts})...")
+        try:
+            _execute_render(task_id, payload)
+            return
+        except Exception as err:
+            if _task_is_terminal(task_id):  # canceled mid-flight
+                return
+            if attempt < attempts:
+                print(f"Render {task_id} attempt {attempt} failed, retrying: {err}")
+                continue
+            _update_task(
+                task_id,
+                status="failed",
+                error=str(err),
+                status_message=f"Render failed: {err}",
+                finished_at=datetime.now(timezone.utc),
+            )
 
 
 class RenderJobManager:
@@ -175,20 +194,7 @@ class RenderJobManager:
 
         if proc is not None and proc.is_alive():
             proc.terminate()
-
-        db = SessionLocal()
-        try:
-            task = db.query(RenderTaskRecord).filter(
-                RenderTaskRecord.task_id == task_id).first()
-            if task is None or task.status in TERMINAL_STATES:
-                return False
-            task.status = "canceled"
-            task.status_message = "Render canceled by user."
-            task.finished_at = datetime.now(timezone.utc)
-            db.commit()
-            return True
-        finally:
-            db.close()
+        return _mark_canceled_in_db(task_id)
 
     def shutdown(self) -> None:
         with self._lock:
@@ -199,8 +205,80 @@ class RenderJobManager:
         self._pool.shutdown(wait=False, cancel_futures=True)
 
 
+class RQJobManager:
+    """Distributed render queue on Redis via RQ.
+
+    The API enqueues; dedicated worker containers (`rq worker renders`) execute
+    `run_render_task` and scale horizontally. Selected when REDIS_URL is set.
+    """
+
+    def __init__(self, redis_url: str):
+        import redis
+        from rq import Queue
+        self._redis = redis.from_url(redis_url)
+        self._redis.ping()
+        self._queue = Queue(
+            "renders", connection=self._redis,
+            default_timeout=int(os.getenv("RENDER_TIMEOUT", "7200")))
+
+    def submit(self, task_id: str, payload: Dict[str, Any]) -> None:
+        self._queue.enqueue(
+            "app.jobs.run_render_task", task_id, payload,
+            job_id=task_id, result_ttl=86400, failure_ttl=86400)
+
+    def cancel(self, task_id: str) -> bool:
+        try:
+            from rq.command import send_stop_job_command
+            from rq.job import Job
+            job = Job.fetch(task_id, connection=self._redis)
+            if job.is_started:
+                send_stop_job_command(self._redis, task_id)
+            else:
+                job.cancel()
+        except Exception as err:
+            print(f"RQ cancel warning for {task_id}: {err}")
+        return _mark_canceled_in_db(task_id)
+
+    def shutdown(self) -> None:
+        pass
+
+
+def create_job_manager():
+    """Pick the queue backend: RQ when REDIS_URL is set, else the local pool."""
+    redis_url = os.getenv("REDIS_URL")
+    if redis_url:
+        try:
+            manager = RQJobManager(redis_url)
+            print(f"Render queue: RQ on {redis_url}")
+            return manager
+        except Exception as err:
+            print(f"Redis unavailable ({err}); using local render workers.")
+    return RenderJobManager()
+
+
+def _mark_canceled_in_db(task_id: str) -> bool:
+    db = SessionLocal()
+    try:
+        task = db.query(RenderTaskRecord).filter(
+            RenderTaskRecord.task_id == task_id).first()
+        if task is None or task.status in TERMINAL_STATES:
+            return False
+        task.status = "canceled"
+        task.status_message = "Render canceled by user."
+        task.finished_at = datetime.now(timezone.utc)
+        db.commit()
+        return True
+    finally:
+        db.close()
+
+
 def reap_stale_tasks() -> int:
-    """Mark tasks left 'queued'/'processing' by a previous run as failed."""
+    """Mark tasks left 'queued'/'processing' by a previous run as failed.
+
+    Only valid with the local backend — with RQ, jobs live in Redis and keep
+    running in worker containers across API restarts (use reap_ancient_tasks
+    for those).
+    """
     db = SessionLocal()
     try:
         stale = db.query(RenderTaskRecord).filter(
@@ -214,6 +292,29 @@ def reap_stale_tasks() -> int:
         return len(stale)
     except Exception as err:
         print(f"Stale task reaper warning: {err}")
+        return 0
+    finally:
+        db.close()
+
+
+def reap_ancient_tasks(max_age_hours: float = 3.0) -> int:
+    """Fail tasks stuck in an active state far longer than any render takes."""
+    from datetime import timedelta
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
+    db = SessionLocal()
+    try:
+        stuck = db.query(RenderTaskRecord).filter(
+            RenderTaskRecord.status.in_(["queued", "processing"]),
+            RenderTaskRecord.created_at < cutoff).all()
+        for task in stuck:
+            task.status = "failed"
+            task.error = f"Timed out after {max_age_hours}h."
+            task.status_message = "Render timed out."
+            task.finished_at = datetime.now(timezone.utc)
+        db.commit()
+        return len(stuck)
+    except Exception as err:
+        print(f"Ancient task reaper warning: {err}")
         return 0
     finally:
         db.close()

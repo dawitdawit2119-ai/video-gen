@@ -9,23 +9,31 @@ from typing import Any, Dict, List, Optional
 from app.ffmpeg_engine import probe_media
 
 
+ANALYSIS_MODES = {"auto", "every_beat", "every_bar", "drops"}
+
+
 def detect_beats(audio_path: str, min_interval: float = 1.0,
-                 max_cuts: Optional[int] = None) -> Dict[str, Any]:
+                 max_cuts: Optional[int] = None,
+                 mode: str = "auto") -> Dict[str, Any]:
     """Detect musical cut points.
 
+    Modes: "auto" (onsets + beats with min_interval), "every_beat" /
+    "every_bar" (tempo-grid cuts), "drops" (only the strongest hits).
     Returns the selected ``beat_times`` plus the full list of onset
     ``candidates`` as ``[time, strength]`` pairs (strength normalized 0..1) so
     the UI can offer snapping and re-selection without re-analyzing.
     """
+    if mode not in ANALYSIS_MODES:
+        mode = "auto"
     try:
-        return _detect_with_librosa(audio_path, min_interval, max_cuts)
+        return _detect_with_librosa(audio_path, min_interval, max_cuts, mode)
     except Exception as err:
         print(f"Beat detection error, using fixed grid fallback: {err}")
         return _fixed_grid_fallback(audio_path, min_interval, error=str(err))
 
 
 def _detect_with_librosa(audio_path: str, min_interval: float,
-                         max_cuts: Optional[int]) -> Dict[str, Any]:
+                         max_cuts: Optional[int], mode: str) -> Dict[str, Any]:
     import librosa
     import numpy as np
 
@@ -56,8 +64,28 @@ def _detect_with_librosa(audio_path: str, min_interval: float,
         for f, t in zip(all_frames, times)
     ]
 
-    selected = _select_beats(candidates, duration, min_interval, max_cuts)
+    if mode == "every_beat" and bpm > 0:
+        min_interval = max(0.2, (60.0 / bpm) * 0.9)
+    elif mode == "every_bar" and bpm > 0:
+        min_interval = max(0.8, (240.0 / bpm) * 0.9)
+    elif mode == "drops":
+        # Keep only the strongest hits: top quartile by onset energy.
+        strengths = sorted(s for _, s in candidates)
+        if strengths:
+            threshold = strengths[int(len(strengths) * 0.75)]
+            candidates_pool = [c for c in candidates if c[1] >= threshold]
+        else:
+            candidates_pool = candidates
+        min_interval = max(1.0, min_interval)
+        selected = _select_beats(candidates_pool, duration, min_interval, max_cuts)
+        return _result(bpm, duration, selected, candidates)
 
+    selected = _select_beats(candidates, duration, min_interval, max_cuts)
+    return _result(bpm, duration, selected, candidates)
+
+
+def _result(bpm: float, duration: float, selected: List[float],
+            candidates: List[List[float]]) -> Dict[str, Any]:
     return {
         "success": True,
         "bpm": round(bpm, 1),

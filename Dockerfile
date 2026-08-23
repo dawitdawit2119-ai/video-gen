@@ -20,11 +20,13 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application source code
 COPY app/ ./app/
-COPY run.sh .
+COPY alembic/ ./alembic/
+COPY alembic.ini run.sh ./
 
 # Create volume directories for media storage
 RUN mkdir -p uploads exports
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Apply database migrations, then start the API.
+CMD ["sh", "-c", "python -m app.migrate && uvicorn app.main:app --host 0.0.0.0 --port 8000"]

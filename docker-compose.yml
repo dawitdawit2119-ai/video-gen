@@ -40,6 +40,16 @@ services:
       timeout: 5s
       retries: 5
 
+  redis:
+    image: redis:7-alpine
+    container_name: beatsync-redis
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   beatsync-studio:
     build:
       context: .
@@ -48,22 +58,45 @@ services:
     restart: unless-stopped
     ports:
       - "8000:8000"
-    environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgrespassword}@postgres:5432/beatsync_db
-      - MINIO_ENDPOINT=minio:9000
+    environment: &app_env
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgrespassword}@postgres:5432/beatsync_db
+      REDIS_URL: redis://redis:6379/0
+      MINIO_ENDPOINT: minio:9000
       # Endpoint the browser can reach, used for presigned playback URLs.
-      - MINIO_PUBLIC_ENDPOINT=${MINIO_PUBLIC_ENDPOINT:-localhost:9005}
-      - MINIO_ACCESS_KEY=${MINIO_ROOT_USER:-minioadmin}
-      - MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD:-minioadminpassword}
-      - MINIO_SECURE=false
-      - RENDER_ENGINE=auto
-      - MAX_CONCURRENT_RENDERS=${MAX_CONCURRENT_RENDERS:-2}
-      - MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-500}
-      - RETENTION_HOURS=${RETENTION_HOURS:-24}
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-localhost:9005}
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadminpassword}
+      MINIO_SECURE: "false"
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
+      RENDER_ENGINE: auto
+      RENDER_RETRIES: ${RENDER_RETRIES:-1}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-500}
+      RETENTION_HOURS: ${RETENTION_HOURS:-24}
     depends_on:
       postgres:
         condition: service_healthy
       minio:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./uploads:/app/uploads
+      - ./exports:/app/exports
+
+  # Render workers: scale horizontally with `docker compose up -d --scale beatsync-worker=4`
+  beatsync-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: rq worker renders --url redis://redis:6379/0
+    environment: *app_env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     volumes:
       - ./uploads:/app/uploads

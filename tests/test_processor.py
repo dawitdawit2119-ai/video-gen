@@ -100,6 +100,31 @@ def test_plan_clamps_transition_to_short_segments():
     plan = plan_segments([0.0, 0.4, 0.8], [5.0], transition_duration=1.0)
     assert plan.transition_duration <= 0.45 * 0.4 + 1e-6
 
+def test_plan_speed_ramp_allocates_extra_source():
+    beats = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
+    plan = plan_segments(beats, [30.0], speed_ramp=True, seed=3)
+    ramped = [s for s in plan.segments if s.ramp]
+    straight = [s for s in plan.segments if not s.ramp]
+    assert ramped, "with 8 segments and p=0.4 at least one should ramp"
+    for seg in ramped:
+        assert seg.src_length == pytest.approx(seg.length * 1.3, abs=0.01)
+    for seg in straight:
+        assert seg.src_length == pytest.approx(seg.length, abs=0.01)
+    # Ramps must not disturb output timing.
+    for i, seg in enumerate(plan.segments):
+        pre = plan.transition_duration / 2 if i > 0 else 0.0
+        assert seg.out_start + pre == pytest.approx(beats[i], abs=0.01)
+
+
+def test_plan_respects_source_windows():
+    beats = [0.0, 1.0, 2.0, 3.0, 4.0]
+    windows = [[(2.0, 8.0)]]
+    plan = plan_segments(beats, [10.0], seed=11, source_windows=windows,
+                         transition_type="none")
+    for seg in plan.segments:
+        assert 2.0 <= seg.src_start
+        assert seg.src_start + seg.src_length <= 8.0 + 0.01
+
 
 # ---------------------------------------------------------------------------
 # Beat detection
@@ -117,6 +142,32 @@ def test_detect_beats(sample_audio_file):
 def test_detect_beats_max_cuts(sample_audio_file):
     res = detect_beats(sample_audio_file, min_interval=0.5, max_cuts=3)
     assert len(res["beat_times"]) <= 4  # endpoints + capped interior markers
+
+
+def test_detect_beats_musical_modes(sample_audio_file):
+    per_beat = detect_beats(sample_audio_file, mode="every_beat")
+    per_bar = detect_beats(sample_audio_file, mode="every_bar")
+    drops = detect_beats(sample_audio_file, mode="drops")
+    assert per_beat["success"] and per_bar["success"] and drops["success"]
+    assert len(per_bar["beat_times"]) <= len(per_beat["beat_times"])
+
+
+def test_scene_analysis_avoids_black(tmp_path):
+    from moviepy import concatenate_videoclips
+    from app.scene_analysis import analyze_source
+
+    black = ColorClip(size=(320, 240), color=(0, 0, 0), duration=1.5)
+    red = ColorClip(size=(320, 240), color=(200, 30, 30), duration=1.5)
+    path = str(tmp_path / "black_then_red.mp4")
+    combined = concatenate_videoclips([black, red])
+    combined.write_videofile(path, fps=24, codec="libx264", logger=None)
+    combined.close()
+
+    analysis = analyze_source(path)
+    assert analysis["duration"] == pytest.approx(3.0, abs=0.2)
+    assert analysis["black"], "the opening black section should be detected"
+    for start, end in analysis["windows"]:
+        assert start >= 1.2, f"window ({start}, {end}) overlaps the black opening"
 
 
 # ---------------------------------------------------------------------------
@@ -143,6 +194,29 @@ def test_render_ffmpeg_engine(sample_audio_file, sample_video_clips, tmp_path):
     info = ffmpeg_engine.probe_media(output_path)
     assert info["has_video"] and info["has_audio"]
     assert info["duration"] == pytest.approx(4.5, abs=0.3)
+
+
+def test_render_with_effects_and_ramps(sample_audio_file, sample_video_clips,
+                                       tmp_path):
+    """Beat effects + speed ramps + smart selection through the ffmpeg engine."""
+    output_path = str(tmp_path / "output_fx.mp4")
+    res = ffmpeg_engine.render_ffmpeg(
+        audio_path=sample_audio_file,
+        video_paths=sample_video_clips,
+        beat_times=[0.0, 1.0, 2.0, 3.0, 4.0],
+        output_path=output_path,
+        transition_type="crossfade",
+        transition_duration=0.3,
+        quality="preview",
+        seed=3,
+        beat_effect="mixed",
+        speed_ramp=True,
+        smart_selection=True,
+    )
+    assert res["success"] is True
+    info = ffmpeg_engine.probe_media(output_path)
+    assert info["has_video"] and info["has_audio"]
+    assert info["duration"] == pytest.approx(4.0, abs=0.3)
 
 
 def test_render_moviepy_fallback(sample_audio_file, sample_video_clips, tmp_path,
@@ -260,3 +334,70 @@ def test_api_render_end_to_end(client, sample_audio_file, sample_video_clips):
 
     renders = client.get("/api/renders").json()["renders"]
     assert any(r["task_id"] == task_id for r in renders)
+
+
+# ---------------------------------------------------------------------------
+# Auth & projects
+# ---------------------------------------------------------------------------
+
+def test_auth_register_login_flow(client):
+    creds = {"email": "studio@example.com", "password": "supersecret1"}
+    res = client.post("/api/auth/register", json=creds)
+    assert res.status_code == 200
+    assert res.json()["email"] == creds["email"]
+    assert client.get("/api/auth/me").json()["email"] == creds["email"]
+
+    # Duplicate registration is rejected; wrong password is rejected.
+    assert client.post("/api/auth/register", json=creds).status_code == 409
+    assert client.post("/api/auth/login", json={
+        "email": creds["email"], "password": "wrongpass99"}).status_code == 401
+
+    client.post("/api/auth/logout")
+    client.cookies.clear()
+    assert client.get("/api/auth/me").json()["email"] is None
+
+    assert client.post("/api/auth/login", json=creds).status_code == 200
+    assert client.get("/api/auth/me").json()["email"] == creds["email"]
+
+
+def test_projects_crud_and_scoping(client):
+    client.cookies.clear()
+    client.post("/api/auth/register", json={
+        "email": "projects@example.com", "password": "supersecret1"})
+
+    payload = {"name": "My edit", "state": {"beats": [0, 1, 2], "bpm": 120}}
+    created = client.post("/api/projects", json=payload).json()
+    project_id = created["id"]
+
+    listing = client.get("/api/projects").json()["projects"]
+    assert any(p["id"] == project_id for p in listing)
+
+    fetched = client.get(f"/api/projects/{project_id}").json()
+    assert fetched["state"]["bpm"] == 120
+
+    updated = client.put(f"/api/projects/{project_id}", json={
+        "name": "Renamed", "state": {"beats": [0, 2], "bpm": 90}})
+    assert updated.json()["name"] == "Renamed"
+
+    # Another (anonymous) session cannot see or touch the project.
+    with TestClient(app) as anonymous:
+        assert anonymous.get(f"/api/projects/{project_id}").status_code == 404
+        assert anonymous.get("/api/projects").json()["projects"] == []
+
+    assert client.delete(f"/api/projects/{project_id}").status_code == 200
+    assert client.get(f"/api/projects/{project_id}").status_code == 404
+
+
+def test_media_scoping(client, sample_audio_file):
+    client.cookies.clear()
+    with open(sample_audio_file, "rb") as f:
+        client.post("/api/upload", files={"audio": ("anon.wav", f, "audio/wav")})
+
+    client.post("/api/auth/register", json={
+        "email": "media@example.com", "password": "supersecret1"})
+    with open(sample_audio_file, "rb") as f:
+        client.post("/api/upload", files={"audio": ("mine.wav", f, "audio/wav")})
+
+    names = [m["original_name"] for m in client.get("/api/media").json()["media"]]
+    assert "mine.wav" in names
+    assert "anon.wav" not in names

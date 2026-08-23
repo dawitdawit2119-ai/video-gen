@@ -10,19 +10,24 @@ from pathlib import Path
 from typing import List, Optional
 
 from fastapi import (Depends, FastAPI, File, Form, HTTPException, Request,
-                     UploadFile)
+                     Response, UploadFile)
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.analysis import detect_beats
-from app.database import (MediaFileRecord, RenderTaskRecord, get_db, init_db)
+from app.analysis import ANALYSIS_MODES, detect_beats
+from app.auth import (SESSION_COOKIE, create_session_token, get_current_user,
+                      hash_password, verify_password)
+from app.database import (MediaFileRecord, ProjectRecord, RenderTaskRecord,
+                          UserRecord, get_db, init_db)
 from app.ffmpeg_engine import probe_media
-from app.jobs import (TERMINAL_STATES, RenderJobManager, reap_stale_tasks)
+from app.jobs import (TERMINAL_STATES, RenderJobManager, create_job_manager,
+                      reap_ancient_tasks, reap_stale_tasks)
 from app.paths import EXPORT_DIR, STATIC_DIR, UPLOAD_DIR
-from app.planning import ASPECT_RATIOS, COLOR_FILTERS, QUALITY_PRESETS
+from app.planning import (ASPECT_RATIOS, BEAT_EFFECTS, COLOR_FILTERS,
+                          QUALITY_PRESETS)
 from app.storage import (BUCKET_AUDIO, BUCKET_EXPORTS, BUCKET_VIDEOS,
                          download_file_from_minio, init_minio, presigned_url,
                          try_upload_to_minio)
@@ -72,16 +77,20 @@ def _cache_sweeper(stop_event: threading.Event):
                         entry.unlink(missing_ok=True)
             except OSError as err:
                 print(f"Cache cleanup warning: {err}")
+        reap_ancient_tasks()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
     init_minio()
-    reaped = reap_stale_tasks()
-    if reaped:
-        print(f"Reaped {reaped} render task(s) interrupted by restart.")
-    app.state.job_manager = RenderJobManager()
+    app.state.job_manager = create_job_manager()
+    # With RQ, jobs survive API restarts in worker containers — only the
+    # local backend loses in-flight renders on restart.
+    if isinstance(app.state.job_manager, RenderJobManager):
+        reaped = reap_stale_tasks()
+        if reaped:
+            print(f"Reaped {reaped} render task(s) interrupted by restart.")
     stop_event = threading.Event()
     sweeper = threading.Thread(target=_cache_sweeper, args=(stop_event,), daemon=True)
     sweeper.start()
@@ -118,9 +127,11 @@ def _save_upload(upload: UploadFile, dest: Path) -> int:
 
 def _register_media(db: Session, original: str, stored: str, file_type: str,
                     bucket: Optional[str], minio_obj: Optional[str],
-                    duration: Optional[float], size_bytes: Optional[int]) -> None:
+                    duration: Optional[float], size_bytes: Optional[int],
+                    user_id: Optional[str] = None) -> None:
     db.add(MediaFileRecord(
         id=uuid.uuid4().hex,
+        user_id=user_id,
         original_filename=original,
         stored_filename=stored,
         file_type=file_type,
@@ -132,7 +143,8 @@ def _register_media(db: Session, original: str, stored: str, file_type: str,
     db.commit()
 
 
-def _ingest_audio(db: Session, audio: UploadFile) -> dict:
+def _ingest_audio(db: Session, audio: UploadFile,
+                  user_id: Optional[str] = None) -> dict:
     ext = Path(audio.filename or "").suffix.lower() or ".mp3"
     if ext not in AUDIO_EXTS | VIDEO_EXTS:
         raise HTTPException(status_code=400,
@@ -163,12 +175,13 @@ def _ingest_audio(db: Session, audio: UploadFile) -> dict:
     minio_obj = try_upload_to_minio(BUCKET_AUDIO, audio_name, str(local_path),
                                     "audio/mpeg")
     _register_media(db, original_name, audio_name, "audio", BUCKET_AUDIO,
-                    minio_obj, duration, local_path.stat().st_size)
+                    minio_obj, duration, local_path.stat().st_size, user_id)
     return {"filename": audio_name, "original_name": original_name,
             "duration": duration}
 
 
-def _ingest_video(db: Session, video: UploadFile) -> dict:
+def _ingest_video(db: Session, video: UploadFile,
+                  user_id: Optional[str] = None) -> dict:
     ext = Path(video.filename or "").suffix.lower() or ".mp4"
     if ext not in VIDEO_EXTS:
         raise HTTPException(status_code=400,
@@ -183,7 +196,7 @@ def _ingest_video(db: Session, video: UploadFile) -> dict:
     minio_obj = try_upload_to_minio(BUCKET_VIDEOS, video_name, str(local_path),
                                     "video/mp4")
     _register_media(db, video.filename, video_name, "video", BUCKET_VIDEOS,
-                    minio_obj, duration, local_path.stat().st_size)
+                    minio_obj, duration, local_path.stat().st_size, user_id)
     return {"filename": video_name, "original_name": video.filename,
             "duration": duration}
 
@@ -193,16 +206,20 @@ def upload_files(
     audio: Optional[UploadFile] = File(None),
     videos: List[UploadFile] = File([]),
     db: Session = Depends(get_db),
+    user: Optional[UserRecord] = Depends(get_current_user),
 ):
     """Upload audio and/or video files. Sync endpoint: runs in the threadpool."""
-    saved_audio = _ingest_audio(db, audio) if audio and audio.filename else None
-    saved_videos = [_ingest_video(db, v) for v in videos if v.filename]
+    user_id = user.id if user else None
+    saved_audio = (_ingest_audio(db, audio, user_id)
+                   if audio and audio.filename else None)
+    saved_videos = [_ingest_video(db, v, user_id) for v in videos if v.filename]
     return {"status": "success", "audio": saved_audio, "videos": saved_videos}
 
 
 @app.post("/api/extract-audio")
 def extract_audio_from_clip(video_filename: str = Form(...),
-                            db: Session = Depends(get_db)):
+                            db: Session = Depends(get_db),
+                            user: Optional[UserRecord] = Depends(get_current_user)):
     """Extract the audio track from an already-uploaded video clip."""
     video_filename = _safe_name(video_filename)
     local_video_path = UPLOAD_DIR / video_filename
@@ -224,7 +241,8 @@ def extract_audio_from_clip(video_filename: str = Form(...),
                                     str(local_audio_path), "audio/mpeg")
     original_name = f"Audio from {video_filename}"
     _register_media(db, original_name, audio_name, "audio", BUCKET_AUDIO,
-                    minio_obj, result["duration"], local_audio_path.stat().st_size)
+                    minio_obj, result["duration"], local_audio_path.stat().st_size,
+                    user.id if user else None)
     return {
         "status": "success",
         "audio": {"filename": audio_name, "original_name": original_name,
@@ -241,9 +259,13 @@ def analyze_audio(
     audio_filename: str = Form(...),
     min_interval: float = Form(1.0, ge=0.1, le=10.0),
     max_cuts: Optional[int] = Form(None, ge=2, le=500),
+    mode: str = Form("auto"),
 ):
     """Detect beats/onsets. Sync endpoint: librosa runs in the threadpool."""
     audio_filename = _safe_name(audio_filename)
+    if mode not in ANALYSIS_MODES:
+        raise HTTPException(status_code=400,
+                            detail=f"mode must be one of {sorted(ANALYSIS_MODES)}")
     audio_path = UPLOAD_DIR / audio_filename
     if not audio_path.exists():
         try:
@@ -251,7 +273,7 @@ def analyze_audio(
         except Exception:
             raise HTTPException(status_code=404, detail="Audio file not found.")
     return detect_beats(str(audio_path), min_interval=min_interval,
-                        max_cuts=max_cuts)
+                        max_cuts=max_cuts, mode=mode)
 
 
 # ---------------------------------------------------------------------------
@@ -267,6 +289,9 @@ class RenderRequest(BaseModel):
     aspect_ratio: str = "16:9"
     color_filter: str = "none"
     quality: str = "standard"
+    beat_effect: str = "none"
+    speed_ramp: bool = False
+    smart_selection: bool = True
     randomize_clips: bool = True
     seed: Optional[int] = Field(None, ge=0, lt=2**31)
     segment_clips: Optional[List[Optional[int]]] = None
@@ -302,16 +327,25 @@ class RenderRequest(BaseModel):
             raise ValueError(f"quality must be one of {sorted(QUALITY_PRESETS)}")
         return v
 
+    @field_validator("beat_effect")
+    @classmethod
+    def _check_beat_effect(cls, v):
+        if v not in BEAT_EFFECTS:
+            raise ValueError(f"beat_effect must be one of {sorted(BEAT_EFFECTS)}")
+        return v
+
 
 @app.post("/api/render")
 def start_render(req: RenderRequest, request: Request,
-                 db: Session = Depends(get_db)):
+                 db: Session = Depends(get_db),
+                 user: Optional[UserRecord] = Depends(get_current_user)):
     """Queue a background render job."""
     task_id = uuid.uuid4().hex
     seed = req.seed if req.seed is not None else uuid.uuid4().int % (2**31)
 
     db.add(RenderTaskRecord(
         task_id=task_id,
+        user_id=user.id if user else None,
         status="queued",
         progress=0.0,
         status_message="Waiting for a render worker...",
@@ -325,6 +359,9 @@ def start_render(req: RenderRequest, request: Request,
         aspect_ratio=req.aspect_ratio,
         color_filter=req.color_filter,
         quality=req.quality,
+        beat_effect=req.beat_effect,
+        speed_ramp=req.speed_ramp,
+        smart_selection=req.smart_selection,
         seed=seed,
     ))
     db.commit()
@@ -409,9 +446,11 @@ def cancel_task(task_id: str, request: Request):
 # ---------------------------------------------------------------------------
 
 @app.get("/api/renders")
-def list_renders(limit: int = 20, db: Session = Depends(get_db)):
-    """Recent render tasks, newest first."""
+def list_renders(limit: int = 20, db: Session = Depends(get_db),
+                 user: Optional[UserRecord] = Depends(get_current_user)):
+    """Recent render tasks for the current user (or anonymous), newest first."""
     tasks = (db.query(RenderTaskRecord)
+             .filter(RenderTaskRecord.user_id == (user.id if user else None))
              .order_by(RenderTaskRecord.created_at.desc())
              .limit(min(max(limit, 1), 100)).all())
     return {"renders": [_task_status_dict(t) for t in tasks]}
@@ -419,8 +458,10 @@ def list_renders(limit: int = 20, db: Session = Depends(get_db)):
 
 @app.get("/api/media")
 def list_media(file_type: Optional[str] = None, limit: int = 50,
-               db: Session = Depends(get_db)):
-    query = db.query(MediaFileRecord)
+               db: Session = Depends(get_db),
+               user: Optional[UserRecord] = Depends(get_current_user)):
+    query = db.query(MediaFileRecord).filter(
+        MediaFileRecord.user_id == (user.id if user else None))
     if file_type in ("audio", "video"):
         query = query.filter(MediaFileRecord.file_type == file_type)
     records = (query.order_by(MediaFileRecord.created_at.desc())
@@ -464,6 +505,138 @@ def download_video(filename: str):
 def preview_video(filename: str):
     filename = _safe_name(filename)
     return FileResponse(path=_resolve_export(filename), media_type="video/mp4")
+
+
+# ---------------------------------------------------------------------------
+# Auth
+# ---------------------------------------------------------------------------
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class CredentialsRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def _check_email(cls, v):
+        v = v.strip().lower()
+        if not _EMAIL_RE.match(v):
+            raise ValueError("Invalid email address.")
+        return v
+
+
+def _session_response(response: Response, user: UserRecord) -> dict:
+    response.set_cookie(
+        SESSION_COOKIE, create_session_token(user.id),
+        httponly=True, samesite="lax", max_age=30 * 86400,
+    )
+    return {"email": user.email}
+
+
+@app.post("/api/auth/register")
+def register(req: CredentialsRequest, response: Response,
+             db: Session = Depends(get_db)):
+    if db.query(UserRecord).filter(UserRecord.email == req.email).first():
+        raise HTTPException(status_code=409, detail="Email already registered.")
+    user = UserRecord(id=uuid.uuid4().hex, email=req.email,
+                      password_hash=hash_password(req.password))
+    db.add(user)
+    db.commit()
+    return _session_response(response, user)
+
+
+@app.post("/api/auth/login")
+def login(req: CredentialsRequest, response: Response,
+          db: Session = Depends(get_db)):
+    user = db.query(UserRecord).filter(UserRecord.email == req.email).first()
+    if user is None or not verify_password(req.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    return _session_response(response, user)
+
+
+@app.post("/api/auth/logout")
+def logout(response: Response):
+    response.delete_cookie(SESSION_COOKIE)
+    return {"status": "signed_out"}
+
+
+@app.get("/api/auth/me")
+def whoami(user: Optional[UserRecord] = Depends(get_current_user)):
+    return {"email": user.email if user else None}
+
+
+# ---------------------------------------------------------------------------
+# Projects (save/load editor state)
+# ---------------------------------------------------------------------------
+
+class ProjectRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    state: dict
+
+
+def _own_project(db: Session, project_id: str,
+                 user: Optional[UserRecord]) -> ProjectRecord:
+    project = db.query(ProjectRecord).filter(
+        ProjectRecord.id == project_id).first()
+    if project is None or project.user_id != (user.id if user else None):
+        raise HTTPException(status_code=404, detail="Project not found.")
+    return project
+
+
+@app.post("/api/projects")
+def create_project(req: ProjectRequest, db: Session = Depends(get_db),
+                   user: Optional[UserRecord] = Depends(get_current_user)):
+    project = ProjectRecord(
+        id=uuid.uuid4().hex,
+        user_id=user.id if user else None,
+        name=req.name.strip(),
+        state=req.state,
+    )
+    db.add(project)
+    db.commit()
+    return {"id": project.id, "name": project.name}
+
+
+@app.get("/api/projects")
+def list_projects(db: Session = Depends(get_db),
+                  user: Optional[UserRecord] = Depends(get_current_user)):
+    projects = (db.query(ProjectRecord)
+                .filter(ProjectRecord.user_id == (user.id if user else None))
+                .order_by(ProjectRecord.updated_at.desc()).limit(50).all())
+    return {"projects": [{
+        "id": p.id,
+        "name": p.name,
+        "updated_at": p.updated_at.isoformat() if p.updated_at else None,
+    } for p in projects]}
+
+
+@app.get("/api/projects/{project_id}")
+def get_project(project_id: str, db: Session = Depends(get_db),
+                user: Optional[UserRecord] = Depends(get_current_user)):
+    project = _own_project(db, project_id, user)
+    return {"id": project.id, "name": project.name, "state": project.state}
+
+
+@app.put("/api/projects/{project_id}")
+def update_project(project_id: str, req: ProjectRequest,
+                   db: Session = Depends(get_db),
+                   user: Optional[UserRecord] = Depends(get_current_user)):
+    project = _own_project(db, project_id, user)
+    project.name = req.name.strip()
+    project.state = req.state
+    db.commit()
+    return {"id": project.id, "name": project.name}
+
+
+@app.delete("/api/projects/{project_id}")
+def delete_project(project_id: str, db: Session = Depends(get_db),
+                   user: Optional[UserRecord] = Depends(get_current_user)):
+    project = _own_project(db, project_id, user)
+    db.delete(project)
+    db.commit()
+    return {"status": "deleted"}
 
 
 # Local upload cache (audio preview in the browser) and the SPA itself.
