@@ -471,6 +471,8 @@ def render_ffmpeg(
 
         cmd = [
             ffmpeg_exe(), "-y",
+            "-threads", "0",
+            "-filter_complex_threads", "0",
             *_input_args(seg_inputs),
             "-i", audio_path,
             "-filter_complex_script", graph_file.name,

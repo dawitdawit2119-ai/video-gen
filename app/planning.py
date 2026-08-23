@@ -100,8 +100,8 @@ RAMP_PROBABILITY = 0.4    # chance a segment gets ramped when ramps are enabled
 QUALITY_PRESETS: Dict[str, Dict] = {
     "preview": {"height": 480, "preset": "ultrafast", "crf": 28, "fps": 24},
     "standard": {"height": 720, "preset": "veryfast", "crf": 23, "fps": 30},
-    "high": {"height": 1080, "preset": "medium", "crf": 20, "fps": 30},
-    "ultra": {"height": 2160, "preset": "medium", "crf": 18, "fps": 30},
+    "high": {"height": 1080, "preset": "faster", "crf": 22, "fps": 30},
+    "ultra": {"height": 2160, "preset": "faster", "crf": 20, "fps": 30},
 }
 
 ASPECT_RATIOS = {"16:9", "9:16", "1:1", "original"}
