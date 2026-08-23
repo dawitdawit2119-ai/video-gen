@@ -380,7 +380,7 @@ def render_ffmpeg(
     aspect_ratio: str = "9:16",
     color_filter: str = "none",
     randomize_clips: bool = True,
-    quality: str = "standard",
+    quality: str = "high",
     seed: Optional[int] = None,
     segment_clips: Optional[Sequence[Optional[int]]] = None,
     beat_effect: str = "none",

@@ -311,7 +311,7 @@ class RenderRequest(BaseModel):
     transition_duration: float = Field(0.5, ge=0.0, le=1.5)
     aspect_ratio: str = "9:16"
     color_filter: str = "none"
-    quality: str = "standard"
+    quality: str = "high"
     beat_effect: str = "none"
     speed_ramp: bool = False
     smart_selection: bool = True

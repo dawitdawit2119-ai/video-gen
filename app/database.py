@@ -86,7 +86,7 @@ class RenderTaskRecord(Base):
     transition_duration = Column(Float, default=0.5)
     aspect_ratio = Column(String, default="9:16")
     color_filter = Column(String, default="none")
-    quality = Column(String, default="standard")
+    quality = Column(String, default="high")
     beat_effect = Column(String, default="none")
     speed_ramp = Column(Boolean, default=False)
     smart_selection = Column(Boolean, default=True)
