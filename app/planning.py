@@ -73,13 +73,13 @@ MIXED_TRANSITION_POOL = [
 
 TRANSITION_CATEGORIES = {
     "seamless_morph": ["dissolve", "fadeslow", "crossfade", "hblur", "distance"],
+    "whip_pan": ["hlwind", "hrwind", "vuwind", "vdwind", "hblur"],
+    "zoom_in_out": ["zoomin", "zoomout", "squeezeh", "squeezev"],
+    "match_cut": ["circle_crop", "rect_crop", "distance", "vertopen"],
+    "light_leak": ["fade_white", "fadefast", "crossfade"],
+    "glitch": ["pixelize", "radial", "hblur"],
+    "invisible_cut": ["cover_left", "cover_right", "cover_up", "cover_down", "reveal_left", "reveal_right", "reveal_up", "reveal_down"],
     "mixed": MIXED_TRANSITION_POOL,
-    "whip_wind": ["hlwind", "hrwind", "vuwind", "vdwind", "hblur"],
-    "smooth_motion": ["smooth_left", "smooth_right", "smooth_up", "smooth_down", "slide_left", "slide_right", "slide_up", "slide_down"],
-    "zoom_squeeze": ["zoomin", "zoomout", "squeezeh", "squeezev", "pixelize", "radial"],
-    "iris_shutter": ["circleopen", "circleclose", "circle_crop", "vertopen", "vertclose", "horzopen", "horzclose"],
-    "slice_cut": ["hlslice", "hrslice", "vuslice", "vdslice"],
-    "cover_reveal": ["cover_left", "cover_right", "cover_up", "cover_down", "reveal_left", "reveal_right", "reveal_up", "reveal_down"],
     "crossfade": ["crossfade", "dissolve", "fadefast", "fadeslow"],
     "fade": ["fade_black", "fade_white", "fade_gray"],
 }
