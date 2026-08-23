@@ -26,28 +26,33 @@ XFADE_TRANSITIONS = {
     "fade_black": "fadeblack",
     "fade_white": "fadewhite",
     "fade_gray": "fadegrays",
+    "fadefast": "fadefast",
+    "fadeslow": "fadeslow",
 
-    # Zoom & Glitch
+    # Zoom, Squeeze & Glitch
     "zoomin": "zoomin",
+    "zoomout": "zoomout",
+    "squeezeh": "squeezeh",
+    "squeezev": "squeezev",
     "pixelize": "pixelize",
     "hblur": "hblur",
     "radial": "radial",
 
-    # Wipes
-    "wipe_left": "wipeleft",
-    "wipe_right": "wiperight",
-    "wipe_up": "wipeup",
-    "wipe_down": "wipedown",
-    "wipe_tl": "wipetl",
-    "wipe_tr": "wipetr",
-    "wipe_bl": "wipebl",
-    "wipe_br": "wipebr",
+    # Whip & Wind Motion Blurs
+    "hlwind": "hlwind",
+    "hrwind": "hrwind",
+    "vuwind": "vuwind",
+    "vdwind": "vdwind",
 
-    # Slides & Smooth
+    # Slides & Smooth Motion
     "slide_left": "slideleft",
     "slide_right": "slideright",
     "slide_up": "slideup",
     "slide_down": "slidedown",
+    "smooth_left": "smoothleft",
+    "smooth_right": "smoothright",
+    "smooth_up": "smoothup",
+    "smooth_down": "smoothdown",
 
     # Cover & Reveal
     "cover_left": "coverleft",
@@ -59,10 +64,31 @@ XFADE_TRANSITIONS = {
     "reveal_up": "revealup",
     "reveal_down": "revealdown",
 
-    # Shapes & Crops
-    "rect_crop": "rectcrop",
+    # Wipes
+    "wipe_left": "wipeleft",
+    "wipe_right": "wiperight",
+    "wipe_up": "wipeup",
+    "wipe_down": "wipedown",
+    "wipe_tl": "wipetl",
+    "wipe_tr": "wipetr",
+    "wipe_bl": "wipebl",
+    "wipe_br": "wipebr",
+
+    # Iris & Shutters
+    "circleopen": "circleopen",
+    "circleclose": "circleclose",
     "circle_crop": "circlecrop",
-    "circle_close": "circleclose",
+    "rect_crop": "rectcrop",
+    "vertopen": "vertopen",
+    "vertclose": "vertclose",
+    "horzopen": "horzopen",
+    "horzclose": "horzclose",
+
+    # Slice Cutaways
+    "hlslice": "hlslice",
+    "hrslice": "hrslice",
+    "vuslice": "vuslice",
+    "vdslice": "vdslice",
 
     # Diagonals
     "diag_tl": "diagtl",
