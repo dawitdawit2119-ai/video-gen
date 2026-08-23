@@ -307,7 +307,7 @@ class RenderRequest(BaseModel):
     audio_filename: str
     video_filenames: List[str] = Field(min_length=1, max_length=50)
     beat_times: List[float] = Field(min_length=2, max_length=2000)
-    transition_type: str = "mixed"
+    transition_type: str = "seamless_morph"
     transition_duration: float = Field(0.5, ge=0.0, le=1.5)
     aspect_ratio: str = "9:16"
     color_filter: str = "none"
@@ -320,6 +320,7 @@ class RenderRequest(BaseModel):
     segment_clips: Optional[List[Optional[int]]] = None
     master_weight: float = Field(0.6, ge=0.0, le=1.0)
     unique_broll: bool = True
+    clip_order: Optional[List[int]] = None
     text_overlay: Optional[TextOverlayModel] = None
     audio_volume: float = Field(1.0, ge=0.0, le=3.0)
     audio_fade_in: float = Field(0.0, ge=0.0, le=5.0)
@@ -393,6 +394,7 @@ def start_render(req: RenderRequest, request: Request,
         smart_selection=req.smart_selection,
         master_weight=req.master_weight,
         unique_broll=req.unique_broll,
+        clip_order=req.clip_order,
         text_overlay=req.text_overlay.model_dump() if req.text_overlay else None,
         audio_volume=req.audio_volume,
         audio_fade_in=req.audio_fade_in,

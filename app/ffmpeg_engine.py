@@ -389,6 +389,7 @@ def render_ffmpeg(
     sync_source_index: Optional[int] = None,
     master_weight: float = 0.6,
     unique_broll: bool = True,
+    clip_order: Optional[Sequence[int]] = None,
     text_overlay: Optional[Dict[str, Any]] = None,
     audio_volume: float = 1.0,
     audio_fade_in: float = 0.0,
@@ -434,6 +435,7 @@ def render_ffmpeg(
         sync_source=sync_source,
         master_weight=master_weight,
         unique_broll=unique_broll,
+        clip_order=clip_order,
     )
     # Never render past the end of the audio track.
     if audio_info["duration"] > 0:

@@ -173,14 +173,20 @@ function renderClipsGrid() {
             : '';
         chip.innerHTML = `
             <div class="clip-chip-left">
-                <span class="clip-num">${index + 1}</span>
+                <span class="clip-num">#${index + 1}</span>
                 <span class="clip-label">${escapeHtml(v.original_name)}</span>
                 ${syncTag}
             </div>
             <div class="clip-chip-actions">
-                <button class="icon-btn use-audio" title="Use this clip's audio track">${icon('music')}</button>
+                <button class="icon-btn move-up" title="Move Up in Sequence" ${index === 0 ? 'disabled style="opacity:0.3;"' : ''}>▲</button>
+                <button class="icon-btn move-down" title="Move Down in Sequence" ${index === state.videos.length - 1 ? 'disabled style="opacity:0.3;"' : ''}>▼</button>
+                <button class="icon-btn use-audio" title="Use soundtrack from this video">${icon('music')}</button>
                 <button class="icon-btn danger remove-btn" title="Remove clip">${icon('x')}</button>
             </div>`;
+        chip.querySelector('.move-up')
+            ?.addEventListener('click', () => moveVideoClip(index, -1));
+        chip.querySelector('.move-down')
+            ?.addEventListener('click', () => moveVideoClip(index, 1));
         chip.querySelector('.use-audio')
             .addEventListener('click', () => extractAudioFromClip(v.filename));
         chip.querySelector('.remove-btn')
@@ -188,6 +194,16 @@ function renderClipsGrid() {
         grid.appendChild(chip);
     });
     $('uploadedClipsList').style.display = state.videos.length ? 'block' : 'none';
+}
+
+function moveVideoClip(index, direction) {
+    const target = index + direction;
+    if (target < 0 || target >= state.videos.length) return;
+    const temp = state.videos[index];
+    state.videos[index] = state.videos[target];
+    state.videos[target] = temp;
+    renderClipsGrid();
+    renderTimeline();
 }
 
 function escapeHtml(text) {
@@ -522,6 +538,7 @@ function buildRenderRequest(kind) {
         smart_selection: $('smartSelectCheck').checked,
         master_weight: $('masterWeightSelect') ? parseFloat($('masterWeightSelect').value) : 0.6,
         unique_broll: $('uniqueBrollCheck') ? $('uniqueBrollCheck').checked : true,
+        clip_order: state.videos.map((_, i) => i),
         randomize_clips: true,
         seed: seedRaw === '' ? null : parseInt(seedRaw, 10),
         segment_clips: hasAssignments ? state.segmentClips : null,

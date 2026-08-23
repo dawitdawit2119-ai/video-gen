@@ -72,6 +72,7 @@ MIXED_TRANSITION_POOL = [
 ]
 
 TRANSITION_CATEGORIES = {
+    "seamless_morph": ["dissolve", "fadeslow", "crossfade", "hblur", "distance"],
     "mixed": MIXED_TRANSITION_POOL,
     "whip_wind": ["hlwind", "hrwind", "vuwind", "vdwind", "hblur"],
     "smooth_motion": ["smooth_left", "smooth_right", "smooth_up", "smooth_down", "slide_left", "slide_right", "slide_up", "slide_down"],
@@ -187,7 +188,7 @@ def _pick_start_in_windows(rng: random.Random, windows, needed: float):
 def plan_segments(
     beat_times: Sequence[float],
     source_durations: Sequence[float],
-    transition_type: str = "mixed",
+    transition_type: str = "seamless_morph",
     transition_duration: float = 0.5,
     randomize_clips: bool = True,
     seed: Optional[int] = None,
@@ -197,14 +198,9 @@ def plan_segments(
     sync_source: Optional[int] = None,
     master_weight: float = 0.6,
     unique_broll: bool = True,
+    clip_order: Optional[Sequence[int]] = None,
 ) -> RenderPlan:
-    """Build a deterministic cut plan mapping beat intervals to source sub-clips.
-
-    ``master_weight`` (0.0 to 1.0, default 0.6) controls what fraction of cuts
-    are assigned to the master video so it holds the longest overall screen duration.
-    ``unique_broll`` (default True) tracks used B-roll clips so B-roll shots never
-    repeat until every uploaded B-roll clip has been shown.
-    """
+    """Build a deterministic cut plan mapping beat intervals to source sub-clips."""
     if not source_durations:
         raise ValueError("At least one video clip must be provided.")
 
@@ -213,7 +209,7 @@ def plan_segments(
     durations = [beats[i + 1] - beats[i] for i in range(len(beats) - 1)]
     n_sources = len(source_durations)
 
-    transition_pool = TRANSITION_CATEGORIES.get(transition_type, MIXED_TRANSITION_POOL)
+    transition_pool = TRANSITION_CATEGORIES.get(transition_type, TRANSITION_CATEGORIES.get("seamless_morph"))
 
     if transition_type == "none" or transition_duration <= 0 or len(durations) < 2:
         td = 0.0
@@ -227,10 +223,14 @@ def plan_segments(
     segments: List[Segment] = []
     last = len(durations) - 1
 
-    # B-roll clip usage tracking to avoid repeating B-roll shots prematurely
-    broll_sources = [idx for idx in range(n_sources) if idx != sync_source]
+    # Order of B-roll clips if custom clip_order is provided
+    if clip_order and len(clip_order) > 0:
+        broll_sources = [c for c in clip_order if 0 <= c < n_sources and c != sync_source]
+    else:
+        broll_sources = [idx for idx in range(n_sources) if idx != sync_source]
     if not broll_sources:
         broll_sources = list(range(n_sources))
+
     used_broll_set = set()
 
     for i, dur in enumerate(durations):
@@ -247,12 +247,10 @@ def plan_segments(
 
         if source is None:
             if sync_source is not None and n_sources > 1:
-                # Master video priority: opening cut + master_weight share of cuts go to master video
                 roll_master = rng.random()
                 if i == 0 or roll_master < master_weight:
                     source = sync_source
                 else:
-                    # B-roll cut: pick from unused B-roll clips first
                     available = [b for b in broll_sources if b not in used_broll_set]
                     if not available:
                         used_broll_set.clear()
@@ -261,11 +259,10 @@ def plan_segments(
                     if unique_broll:
                         used_broll_set.add(source)
             else:
-                # Standard clip selection with unique clip tracking
-                available = [b for b in range(n_sources) if b not in used_broll_set]
+                available = [b for b in broll_sources if b not in used_broll_set]
                 if not available:
                     used_broll_set.clear()
-                    available = list(range(n_sources))
+                    available = list(broll_sources)
                 source = rng.choice(available) if randomize_clips else available[i % len(available)]
                 if unique_broll:
                     used_broll_set.add(source)

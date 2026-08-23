@@ -93,6 +93,7 @@ class RenderTaskRecord(Base):
     seed = Column(Integer, nullable=True)
     master_weight = Column(Float, default=0.6)
     unique_broll = Column(Boolean, default=True)
+    clip_order = Column(JSON, nullable=True)
     text_overlay = Column(JSON, nullable=True)
     audio_volume = Column(Float, default=1.0)
     audio_fade_in = Column(Float, default=0.0)
