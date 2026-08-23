@@ -84,7 +84,7 @@ class RenderTaskRecord(Base):
     segment_clips = Column(JSON, nullable=True)
     transition_type = Column(String, default="mixed")
     transition_duration = Column(Float, default=0.5)
-    aspect_ratio = Column(String, default="16:9")
+    aspect_ratio = Column(String, default="9:16")
     color_filter = Column(String, default="none")
     quality = Column(String, default="standard")
     beat_effect = Column(String, default="none")

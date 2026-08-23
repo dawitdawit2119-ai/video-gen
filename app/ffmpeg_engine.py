@@ -377,7 +377,7 @@ def render_ffmpeg(
     output_path: str,
     transition_type: str = "mixed",
     transition_duration: float = 0.5,
-    aspect_ratio: str = "16:9",
+    aspect_ratio: str = "9:16",
     color_filter: str = "none",
     randomize_clips: bool = True,
     quality: str = "standard",

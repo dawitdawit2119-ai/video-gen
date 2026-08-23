@@ -309,7 +309,7 @@ class RenderRequest(BaseModel):
     beat_times: List[float] = Field(min_length=2, max_length=2000)
     transition_type: str = "mixed"
     transition_duration: float = Field(0.5, ge=0.0, le=1.5)
-    aspect_ratio: str = "16:9"
+    aspect_ratio: str = "9:16"
     color_filter: str = "none"
     quality: str = "standard"
     beat_effect: str = "none"
