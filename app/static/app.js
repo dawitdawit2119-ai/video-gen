@@ -87,7 +87,7 @@ async function handleAudioSelect(e) {
 
 async function handleAudioFile(file) {
     const statusEl = document.getElementById('audioStatus');
-    statusEl.innerText = `Uploading and processing ${file.name}...`;
+    statusEl.innerText = `Uploading ${file.name}...`;
 
     const formData = new FormData();
     formData.append('audio', file);
@@ -101,7 +101,7 @@ async function handleAudioFile(file) {
         
         if (data.status === 'success' && data.audio) {
             uploadedAudio = data.audio;
-            statusEl.innerText = `✓ ${data.audio.original_name}`;
+            statusEl.innerText = `Loaded: ${data.audio.original_name}`;
             
             const preview = document.getElementById('audioPreview');
             preview.src = `/uploads/${data.audio.filename}`;
@@ -124,7 +124,7 @@ async function handleVideosSelect(e) {
 
 async function uploadVideosFiles(files) {
     const statusEl = document.getElementById('videosStatus');
-    statusEl.innerText = `Uploading ${files.length} video clips...`;
+    statusEl.innerText = `Uploading ${files.length} clips...`;
 
     const formData = new FormData();
     files.forEach(f => formData.append('videos', f));
@@ -138,7 +138,7 @@ async function uploadVideosFiles(files) {
 
         if (data.status === 'success' && data.videos) {
             uploadedVideos.push(...data.videos);
-            statusEl.innerText = `✓ ${uploadedVideos.length} clips uploaded`;
+            statusEl.innerText = `${uploadedVideos.length} clips loaded`;
             renderClipsGrid();
             checkReadyToAnalyze();
         }
@@ -160,17 +160,16 @@ function renderClipsGrid() {
 
         chip.innerHTML = `
             <div style="display: flex; align-items: center; gap: 6px; overflow: hidden;">
-                <span>🎬</span>
                 <span style="font-size: 12px; font-weight: 600; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px;">
                     ${v.original_name}
                 </span>
             </div>
             <div style="display: flex; align-items: center; gap: 4px;">
-                <button class="btn btn-secondary" style="font-size: 10px; padding: 4px 8px;" title="Extract Audio Track" onclick="extractAudioFromClip('${v.filename}')">
-                    🎵 Use Audio
+                <button class="btn btn-secondary" style="font-size: 10px; padding: 3px 8px;" title="Extract Soundtrack" onclick="extractAudioFromClip('${v.filename}')">
+                    Extract Audio
                 </button>
-                <button class="btn btn-secondary" style="font-size: 10px; padding: 4px 8px; color: #ef4444;" title="Remove Clip" onclick="removeVideoClip(${index})">
-                    ✕
+                <button class="btn btn-secondary" style="font-size: 10px; padding: 3px 6px; color: #ef4444;" title="Remove Clip" onclick="removeVideoClip(${index})">
+                    Remove
                 </button>
             </div>
         `;
@@ -182,14 +181,14 @@ function renderClipsGrid() {
 
 function removeVideoClip(index) {
     uploadedVideos.splice(index, 1);
-    document.getElementById('videosStatus').innerText = `✓ ${uploadedVideos.length} clips loaded`;
+    document.getElementById('videosStatus').innerText = `${uploadedVideos.length} clips loaded`;
     renderClipsGrid();
     checkReadyToAnalyze();
 }
 
 async function extractAudioFromClip(videoFilename) {
     const statusEl = document.getElementById('audioStatus');
-    statusEl.innerText = `Extracting audio track from video...`;
+    statusEl.innerText = `Extracting audio track...`;
 
     const formData = new FormData();
     formData.append('video_filename', videoFilename);
@@ -203,7 +202,7 @@ async function extractAudioFromClip(videoFilename) {
 
         if (data.status === 'success' && data.audio) {
             uploadedAudio = data.audio;
-            statusEl.innerText = `✓ Extracted from ${videoFilename}`;
+            statusEl.innerText = `Extracted: ${videoFilename}`;
             
             const preview = document.getElementById('audioPreview');
             preview.src = `/uploads/${data.audio.filename}`;
@@ -232,7 +231,7 @@ async function analyzeAudioBeats() {
 
     const btn = document.getElementById('analyzeBtn');
     btn.disabled = true;
-    btn.innerText = '⏳ Analyzing Onset Beats & Rhythm...';
+    btn.innerText = 'Analyzing Rhythm...';
 
     const minInterval = parseFloat(document.getElementById('minInterval').value);
 
@@ -266,7 +265,7 @@ async function analyzeAudioBeats() {
         alert('Beat analysis failed. Try again.');
     } finally {
         btn.disabled = false;
-        btn.innerText = '🔍 Re-Detect Onset & Beat Timestamps';
+        btn.innerText = 'Re-Analyze Audio Rhythm';
     }
 }
 
@@ -289,10 +288,10 @@ function renderTimelineVisualizer() {
     });
 
     const colors = [
-        'linear-gradient(135deg, rgba(139, 92, 246, 0.8), rgba(99, 102, 241, 0.8))',
-        'linear-gradient(135deg, rgba(56, 189, 248, 0.8), rgba(59, 130, 246, 0.8))',
-        'linear-gradient(135deg, rgba(236, 72, 153, 0.8), rgba(244, 63, 94, 0.8))',
-        'linear-gradient(135deg, rgba(16, 185, 129, 0.8), rgba(5, 150, 105, 0.8))'
+        '#6366f1',
+        '#38bdf8',
+        '#a855f7',
+        '#10b981'
     ];
 
     for (let i = 0; i < detectedBeats.length - 1; i++) {
@@ -393,7 +392,7 @@ async function applyFinetuneAndRender() {
 
     const progressArea = document.getElementById('progressArea');
     progressArea.style.display = 'flex';
-    updateProgressBar(0, 'Applying finetuned edits & overlays...');
+    updateProgressBar(0, 'Applying edits and rendering...');
 
     const segmentSelects = document.querySelectorAll('.segment-select');
     const segmentClips = Array.from(segmentSelects).map(sel => parseInt(sel.value, 10));
