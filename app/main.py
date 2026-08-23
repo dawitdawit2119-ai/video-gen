@@ -318,6 +318,8 @@ class RenderRequest(BaseModel):
     randomize_clips: bool = True
     seed: Optional[int] = Field(None, ge=0, lt=2**31)
     segment_clips: Optional[List[Optional[int]]] = None
+    master_weight: float = Field(0.6, ge=0.0, le=1.0)
+    unique_broll: bool = True
     text_overlay: Optional[TextOverlayModel] = None
     audio_volume: float = Field(1.0, ge=0.0, le=3.0)
     audio_fade_in: float = Field(0.0, ge=0.0, le=5.0)
@@ -389,6 +391,8 @@ def start_render(req: RenderRequest, request: Request,
         beat_effect=req.beat_effect,
         speed_ramp=req.speed_ramp,
         smart_selection=req.smart_selection,
+        master_weight=req.master_weight,
+        unique_broll=req.unique_broll,
         text_overlay=req.text_overlay.model_dump() if req.text_overlay else None,
         audio_volume=req.audio_volume,
         audio_fade_in=req.audio_fade_in,

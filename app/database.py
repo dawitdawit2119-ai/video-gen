@@ -91,6 +91,8 @@ class RenderTaskRecord(Base):
     speed_ramp = Column(Boolean, default=False)
     smart_selection = Column(Boolean, default=True)
     seed = Column(Integer, nullable=True)
+    master_weight = Column(Float, default=0.6)
+    unique_broll = Column(Boolean, default=True)
     text_overlay = Column(JSON, nullable=True)
     audio_volume = Column(Float, default=1.0)
     audio_fade_in = Column(Float, default=0.0)

@@ -20,16 +20,55 @@ ProgressCallback = Optional[Callable[[float, str], None]]
 
 # Engine-agnostic transition names -> ffmpeg xfade transition names.
 XFADE_TRANSITIONS = {
+    # Fades & Blends
     "crossfade": "fade",
+    "dissolve": "dissolve",
     "fade_black": "fadeblack",
     "fade_white": "fadewhite",
+    "fade_gray": "fadegrays",
+
+    # Zoom & Glitch
+    "zoomin": "zoomin",
+    "pixelize": "pixelize",
+    "hblur": "hblur",
+    "radial": "radial",
+
+    # Wipes
     "wipe_left": "wipeleft",
     "wipe_right": "wiperight",
+    "wipe_up": "wipeup",
+    "wipe_down": "wipedown",
+    "wipe_tl": "wipetl",
+    "wipe_tr": "wipetr",
+    "wipe_bl": "wipebl",
+    "wipe_br": "wipebr",
+
+    # Slides & Smooth
+    "slide_left": "slideleft",
+    "slide_right": "slideright",
     "slide_up": "slideup",
     "slide_down": "slidedown",
-    "circle_open": "circleopen",
-    "smooth_left": "slideleft",
-    "smooth_right": "slideright",
+
+    # Cover & Reveal
+    "cover_left": "coverleft",
+    "cover_right": "coverright",
+    "cover_up": "coverup",
+    "cover_down": "coverdown",
+    "reveal_left": "revealleft",
+    "reveal_right": "revealright",
+    "reveal_up": "revealup",
+    "reveal_down": "revealdown",
+
+    # Shapes & Crops
+    "rect_crop": "rectcrop",
+    "circle_crop": "circlecrop",
+    "circle_close": "circleclose",
+
+    # Diagonals
+    "diag_tl": "diagtl",
+    "diag_tr": "diagtr",
+    "diag_bl": "diagbl",
+    "diag_br": "diagbr",
 }
 
 COLOR_FILTER_GRAPHS = {
@@ -322,6 +361,8 @@ def render_ffmpeg(
     speed_ramp: bool = False,
     smart_selection: bool = True,
     sync_source_index: Optional[int] = None,
+    master_weight: float = 0.6,
+    unique_broll: bool = True,
     text_overlay: Optional[Dict[str, Any]] = None,
     audio_volume: float = 1.0,
     audio_fade_in: float = 0.0,
@@ -365,6 +406,8 @@ def render_ffmpeg(
         source_windows=source_windows,
         speed_ramp=speed_ramp,
         sync_source=sync_source,
+        master_weight=master_weight,
+        unique_broll=unique_broll,
     )
     # Never render past the end of the audio track.
     if audio_info["duration"] > 0:

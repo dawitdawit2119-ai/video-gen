@@ -9,16 +9,54 @@ import random
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
-# Transition names are engine-agnostic; each engine maps them to what it supports.
+# Engine-agnostic transition names -> mapped by engines (ffmpeg xfade / moviepy)
 MIXED_TRANSITION_POOL = [
     "crossfade",
+    "dissolve",
     "fade_black",
     "fade_white",
+    "fade_gray",
+    "zoomin",
+    "pixelize",
+    "hblur",
+    "radial",
     "wipe_left",
     "wipe_right",
+    "wipe_up",
+    "wipe_down",
+    "wipe_tl",
+    "wipe_tr",
+    "wipe_bl",
+    "wipe_br",
+    "slide_left",
+    "slide_right",
     "slide_up",
     "slide_down",
+    "cover_left",
+    "cover_right",
+    "cover_up",
+    "cover_down",
+    "reveal_left",
+    "reveal_right",
+    "reveal_up",
+    "reveal_down",
+    "rect_crop",
+    "circle_crop",
+    "circle_close",
+    "diag_tl",
+    "diag_tr",
+    "diag_bl",
+    "diag_br",
 ]
+
+TRANSITION_CATEGORIES = {
+    "mixed": MIXED_TRANSITION_POOL,
+    "crossfade": ["crossfade", "dissolve"],
+    "zoom_glitch": ["zoomin", "pixelize", "hblur", "radial"],
+    "wipes_slides": ["wipe_left", "wipe_right", "wipe_up", "wipe_down", "slide_left", "slide_right", "slide_up", "slide_down"],
+    "cover_reveal": ["cover_left", "cover_right", "cover_up", "cover_down", "reveal_left", "reveal_right", "reveal_up", "reveal_down"],
+    "fade": ["fade_black", "fade_white", "fade_gray"],
+}
 
 TRANSITION_ALIASES = {
     "fade": "fade_black",
@@ -132,30 +170,26 @@ def plan_segments(
     source_windows: Optional[Sequence[Sequence[Tuple[float, float]]]] = None,
     speed_ramp: bool = False,
     sync_source: Optional[int] = None,
+    master_weight: float = 0.6,
+    unique_broll: bool = True,
 ) -> RenderPlan:
     """Build a deterministic cut plan mapping beat intervals to source sub-clips.
 
-    ``source_windows`` (per-source lists of good (start, end) intervals from
-    scene analysis) steers segment starts away from shot boundaries and black
-    frames. ``speed_ramp`` marks a share of segments to open at 2x speed.
-
-    ``sync_source`` names the source the soundtrack was extracted from (the
-    "master" video). Segments cut from it are timeline-locked: source second N
-    plays at output second N, so speech, lip movement, and burned-in subtitles
-    stay perfectly in sync with the audio. Aligned segments never ramp, loop,
-    or move to scene-analysis windows — any of those would break the sync.
+    ``master_weight`` (0.0 to 1.0, default 0.6) controls what fraction of cuts
+    are assigned to the master video so it holds the longest overall screen duration.
+    ``unique_broll`` (default True) tracks used B-roll clips so B-roll shots never
+    repeat until every uploaded B-roll clip has been shown.
     """
     if not source_durations:
         raise ValueError("At least one video clip must be provided.")
 
-    # Beats are zero-based for the output timeline; the origin maps output
-    # time back to soundtrack (and therefore master-video) time.
     beat_origin = min(float(b) for b in beat_times)
     beats = normalize_beats(beat_times)
     durations = [beats[i + 1] - beats[i] for i in range(len(beats) - 1)]
     n_sources = len(source_durations)
 
-    transition_type = TRANSITION_ALIASES.get(transition_type, transition_type)
+    transition_pool = TRANSITION_CATEGORIES.get(transition_type, MIXED_TRANSITION_POOL)
+
     if transition_type == "none" or transition_duration <= 0 or len(durations) < 2:
         td = 0.0
     else:
@@ -167,23 +201,50 @@ def plan_segments(
 
     segments: List[Segment] = []
     last = len(durations) - 1
+
+    # B-roll clip usage tracking to avoid repeating B-roll shots prematurely
+    broll_sources = [idx for idx in range(n_sources) if idx != sync_source]
+    if not broll_sources:
+        broll_sources = list(range(n_sources))
+    used_broll_set = set()
+
     for i, dur in enumerate(durations):
         pre = td / 2 if i > 0 else 0.0
         post = td / 2 if i < last else 0.0
         length = dur + pre + post
 
-        # Source selection: explicit per-cut assignment wins, then seeded
-        # random, then round-robin.
+        # Source selection: explicit per-cut assignment wins, then master weight & unique B-roll tracking
         source = None
         if segment_clips and i < len(segment_clips) and segment_clips[i] is not None:
             requested = int(segment_clips[i])
             if 0 <= requested < n_sources:
                 source = requested
-        if source is None:
-            source = rng.randrange(n_sources) if randomize_clips else i % n_sources
 
-        # Consume the seeded roll unconditionally so toggling ramps on/off
-        # does not reshuffle every other segment for the same seed.
+        if source is None:
+            if sync_source is not None and n_sources > 1:
+                # Master video priority: opening cut + master_weight share of cuts go to master video
+                roll_master = rng.random()
+                if i == 0 or roll_master < master_weight:
+                    source = sync_source
+                else:
+                    # B-roll cut: pick from unused B-roll clips first
+                    available = [b for b in broll_sources if b not in used_broll_set]
+                    if not available:
+                        used_broll_set.clear()
+                        available = list(broll_sources)
+                    source = rng.choice(available) if randomize_clips else available[i % len(available)]
+                    if unique_broll:
+                        used_broll_set.add(source)
+            else:
+                # Standard clip selection with unique clip tracking
+                available = [b for b in range(n_sources) if b not in used_broll_set]
+                if not available:
+                    used_broll_set.clear()
+                    available = list(range(n_sources))
+                source = rng.choice(available) if randomize_clips else available[i % len(available)]
+                if unique_broll:
+                    used_broll_set.add(source)
+
         ramp_roll = rng.random()
         ramp = speed_ramp and ramp_roll < RAMP_PROBABILITY
         src_dur = float(source_durations[source])
@@ -192,15 +253,14 @@ def plan_segments(
             ramp = False
             src_length = length
 
-        # Timeline-locked cut from the soundtrack's master video: play the
-        # exact source range that the audio covers at this position.
+        # Timeline-locked cut from the soundtrack's master video
         out_start = beats[i] - pre
         aligned = False
         if sync_source is not None and source == sync_source:
             sync_start = beat_origin + out_start
             overshoot = sync_start + length - src_dur
             if 0 < overshoot <= 0.1:
-                sync_start -= overshoot  # float/encode drift, imperceptible
+                sync_start -= overshoot
             if 0.0 <= sync_start and sync_start + length <= src_dur + 0.01:
                 aligned = True
                 ramp = False
@@ -226,10 +286,10 @@ def plan_segments(
 
         if i == 0 or td <= 0:
             transition = None
-        elif transition_type == "mixed":
-            transition = rng.choice(MIXED_TRANSITION_POOL)
+        elif transition_type == "none":
+            transition = None
         else:
-            transition = transition_type
+            transition = rng.choice(transition_pool)
 
         segments.append(Segment(
             index=i,

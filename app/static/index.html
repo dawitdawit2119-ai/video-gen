@@ -155,13 +155,37 @@
                 </div>
 
                 <div class="field">
-                    <span class="field-label">Transitions</span>
-                    <div class="seg-control">
-                        <button class="seg-btn active" data-trans="mixed" onclick="selectTransition('mixed')">Dynamic mix</button>
-                        <button class="seg-btn" data-trans="crossfade" onclick="selectTransition('crossfade')">Crossfade</button>
-                        <button class="seg-btn" data-trans="fade_black" onclick="selectTransition('fade_black')">Fade to black</button>
-                        <button class="seg-btn" data-trans="fade_white" onclick="selectTransition('fade_white')">White flash</button>
-                        <button class="seg-btn" data-trans="none" onclick="selectTransition('none')">Clean cut</button>
+                    <span class="field-label">Pro Transition Style</span>
+                    <select id="proTransitionSelect" class="select" onchange="selectTransition(this.value)">
+                        <option value="mixed" selected>Dynamic Mixed Pro (All Pro Transitions)</option>
+                        <option value="crossfade">Dissolve & Crossfade</option>
+                        <option value="zoom_glitch">Zoom Punch & Pixelate Glitch</option>
+                        <option value="wipes_slides">Wipes & Directional Slides</option>
+                        <option value="cover_reveal">Cover & Reveal</option>
+                        <option value="fade">Fade to Black / White / Gray</option>
+                        <option value="none">Clean Cut</option>
+                    </select>
+                </div>
+
+                <div class="field-grid-2">
+                    <div class="field">
+                        <span class="field-label">Master Video Focus & Screen Duration</span>
+                        <select id="masterWeightSelect" class="select">
+                            <option value="0.75">Master Heavy (75% Master / 25% B-Roll)</option>
+                            <option value="0.60" selected>Master Focus (60% Master / 40% B-Roll)</option>
+                            <option value="0.50">Balanced (50% Master / 50% B-Roll)</option>
+                            <option value="0.30">B-Roll Showcase (30% Master / 70% B-Roll)</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <span class="field-label">B-Roll Allocation Rules</span>
+                        <div class="toggle-col" style="margin-top: 4px;">
+                            <label class="toggle-row">
+                                <input type="checkbox" id="uniqueBrollCheck" checked>
+                                <span class="toggle-track"></span>
+                                <span class="toggle-label">No clip repetition (Use each B-roll shot once before repeating)</span>
+                            </label>
+                        </div>
                     </div>
                 </div>
 
@@ -185,7 +209,7 @@
                         </select>
                     </div>
                     <div class="field">
-                        <span class="field-label">Motion</span>
+                        <span class="field-label">Motion & Scene Intelligence</span>
                         <div class="toggle-col">
                             <label class="toggle-row">
                                 <input type="checkbox" id="speedRampCheck">
@@ -195,7 +219,7 @@
                             <label class="toggle-row">
                                 <input type="checkbox" id="smartSelectCheck" checked>
                                 <span class="toggle-track"></span>
-                                <span class="toggle-label">Smart clip selection (avoid black frames & shot edges)</span>
+                                <span class="toggle-label">Smart scene scan (avoid black frames & shot edges)</span>
                             </label>
                         </div>
                     </div>

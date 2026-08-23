@@ -520,6 +520,8 @@ function buildRenderRequest(kind) {
         beat_effect: $('beatEffectSelect').value,
         speed_ramp: $('speedRampCheck').checked,
         smart_selection: $('smartSelectCheck').checked,
+        master_weight: $('masterWeightSelect') ? parseFloat($('masterWeightSelect').value) : 0.6,
+        unique_broll: $('uniqueBrollCheck') ? $('uniqueBrollCheck').checked : true,
         randomize_clips: true,
         seed: seedRaw === '' ? null : parseInt(seedRaw, 10),
         segment_clips: hasAssignments ? state.segmentClips : null,
