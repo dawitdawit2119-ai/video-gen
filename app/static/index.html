@@ -3,276 +3,280 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BeatSync Studio - Automated Video Editor</title>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <title>BeatSync Studio — Beat-Synced Video Editor</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <div class="main-wrapper">
-        <!-- Main Header -->
-        <header class="studio-header">
+    <!-- SVG icon sprite -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <defs>
+            <g id="i-activity"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></g>
+            <g id="i-music"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></g>
+            <g id="i-film"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18"/><path d="M17 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/></g>
+            <g id="i-upload"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></g>
+            <g id="i-search"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></g>
+            <g id="i-play"><polygon points="6 3 20 12 6 21 6 3"/></g>
+            <g id="i-clock"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></g>
+            <g id="i-download"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></g>
+            <g id="i-x"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></g>
+            <g id="i-refresh"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></g>
+            <g id="i-undo"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></g>
+            <g id="i-zap"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></g>
+            <g id="i-sparkles"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></g>
+            <g id="i-monitor"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></g>
+        </defs>
+    </svg>
+
+    <!-- Top bar -->
+    <header class="topbar">
+        <div class="topbar-inner">
             <div class="brand">
-                <div class="logo-badge">⚡</div>
+                <div class="brand-mark">
+                    <svg class="icon"><use href="#i-activity"/></svg>
+                </div>
                 <div>
-                    <h1>BeatSync <span class="gradient-text">Studio</span></h1>
-                    <p class="subtitle">Automated CapCut-Style Beat Slicing, Multi-Transitions & FX</p>
+                    <div class="brand-name">BeatSync <span>Studio</span></div>
+                    <div class="brand-sub">Automated beat-synced video editing</div>
                 </div>
             </div>
-            <div class="header-tag">
-                <span class="live-pulse"></span> Engine Active
-            </div>
-        </header>
+            <div class="status-badge"><span class="dot"></span> Engine active</div>
+        </div>
+    </header>
 
-        <main class="content-container">
-            <!-- SECTION 1: MEDIA UPLOADS -->
-            <section class="studio-card">
-                <div class="card-header">
-                    <div class="step-badge">1</div>
+    <div class="workspace">
+        <!-- =========================== PIPELINE =========================== -->
+        <div class="pipeline-col">
+
+            <!-- STEP 1: MEDIA -->
+            <section class="card">
+                <div class="card-head">
+                    <div class="step-chip">01</div>
                     <div>
-                        <h2>Upload Media Assets</h2>
-                        <p class="card-desc">Upload an audio track OR a video file (audio extracted automatically!). Then upload B-Roll video clips to cut between.</p>
+                        <div class="card-title">Media</div>
+                        <div class="card-sub">Add a music track — or a video, and its audio is extracted automatically — plus the B-roll clips to cut between.</div>
                     </div>
                 </div>
 
-                <div class="upload-grid">
-                    <!-- Audio / Master Video Upload -->
-                    <div class="dropzone-box" id="audioDropZone">
-                        <div class="drop-icon-bg">🎵</div>
-                        <h3>Audio Track or Master Video</h3>
-                        <p>Upload music (.mp3, .wav) or video (.mp4, .mov)</p>
+                <div class="dropzone-grid">
+                    <div class="dropzone" id="audioDropZone">
+                        <div class="dz-icon"><svg class="icon"><use href="#i-music"/></svg></div>
+                        <div class="dz-title">Audio track</div>
+                        <div class="dz-hint">Drop MP3, WAV — or a video file</div>
                         <input type="file" id="audioFileInput" accept="audio/*,video/*" hidden>
-                        <button class="btn btn-secondary" onclick="document.getElementById('audioFileInput').click()">
-                            📁 Select Audio or Video
+                        <button class="btn btn-soft btn-sm" onclick="document.getElementById('audioFileInput').click()">
+                            <svg class="icon"><use href="#i-upload"/></svg> Browse
                         </button>
                         <div id="audioStatus" class="status-msg">No audio loaded</div>
-                        <audio id="audioPreview" controls style="display: none; width: 100%; margin-top: 12px;"></audio>
+                        <audio id="audioPreview" controls style="display: none;"></audio>
                     </div>
 
-                    <!-- B-Roll Video Clips Upload -->
-                    <div class="dropzone-box" id="videosDropZone">
-                        <div class="drop-icon-bg">🎬</div>
-                        <h3>Video Clips to Cut & Replace</h3>
-                        <p>Upload video clips to slice onto beat markers (.mp4, .mov)</p>
+                    <div class="dropzone" id="videosDropZone">
+                        <div class="dz-icon"><svg class="icon"><use href="#i-film"/></svg></div>
+                        <div class="dz-title">B-roll clips</div>
+                        <div class="dz-hint">Drop MP4, MOV — multiple files</div>
                         <input type="file" id="videosFileInput" accept="video/*" multiple hidden>
-                        <button class="btn btn-secondary" onclick="document.getElementById('videosFileInput').click()">
-                            📁 Select Video Clips
+                        <button class="btn btn-soft btn-sm" onclick="document.getElementById('videosFileInput').click()">
+                            <svg class="icon"><use href="#i-upload"/></svg> Browse
                         </button>
-                        <div id="videosStatus" class="status-msg">0 video clips loaded</div>
+                        <div id="videosStatus" class="status-msg">0 clips loaded</div>
                     </div>
                 </div>
 
-                <!-- List of Uploaded Video Clips -->
                 <div id="uploadedClipsList" class="clips-section" style="display: none;">
-                    <h3>Uploaded Video Clips (<span id="clipsCount">0</span>)</h3>
-                    <p class="hint-text">Click "Use Audio" on any video clip to extract its audio track automatically!</p>
+                    <div class="clips-head">
+                        <h3>Clips (<span id="clipsCount">0</span>)</h3>
+                        <span class="hint">Use a clip's own soundtrack via its music button</span>
+                    </div>
                     <div id="clipsGrid" class="clips-grid"></div>
                 </div>
             </section>
 
-            <!-- SECTION 2: BEAT DETECTION, WAVEFORM EDITING & FX -->
-            <section class="studio-card">
-                <div class="card-header">
-                    <div class="step-badge">2</div>
+            <!-- STEP 2: BEATS & STYLE -->
+            <section class="card">
+                <div class="card-head">
+                    <div class="step-chip">02</div>
                     <div>
-                        <h2>Rhythm Slicing, Beat Editing & Video FX</h2>
-                        <p class="card-desc">Detect peak drum/bass rhythm hits, fine-tune cut points on the waveform, and configure transitions, aspect ratio, and color grading.</p>
+                        <div class="card-title">Beats & style</div>
+                        <div class="card-sub">Detect rhythm hits, fine-tune cut points on the waveform, and set the look of the edit.</div>
                     </div>
                 </div>
 
-                <div class="controls-layout">
-                    <!-- Cut Mode Selection -->
-                    <div class="form-group">
-                        <label class="form-label">Slicing & Beat Rhythm Mode</label>
-                        <div class="preset-buttons">
-                            <button class="preset-btn active" data-preset="auto" onclick="selectCutPreset('auto')">
-                                🎵 True Onset & Beat Sync (Peak Hits)
-                            </button>
-                            <button class="preset-btn" data-preset="fixed_2s" onclick="selectCutPreset('fixed_2s')">
-                                ⏱️ Fixed 2-Second Cuts
-                            </button>
-                            <button class="preset-btn" data-preset="fixed_3s" onclick="selectCutPreset('fixed_3s')">
-                                ⏱️ Fixed 3-Second Cuts
-                            </button>
-                            <button class="preset-btn" data-preset="fast" onclick="selectCutPreset('fast')">
-                                ⚡ Fast 1-Second Cuts
-                            </button>
-                        </div>
+                <div class="field">
+                    <span class="field-label">Slicing mode</span>
+                    <div class="seg-control">
+                        <button class="seg-btn active" data-preset="auto" onclick="selectCutPreset('auto')">Onset & beat sync</button>
+                        <button class="seg-btn" data-preset="fast" onclick="selectCutPreset('fast')">Fast 1s cuts</button>
+                        <button class="seg-btn" data-preset="fixed_2s" onclick="selectCutPreset('fixed_2s')">Every 2s</button>
+                        <button class="seg-btn" data-preset="fixed_3s" onclick="selectCutPreset('fixed_3s')">Every 3s</button>
                     </div>
+                </div>
 
-                    <!-- Cut Interval Slider -->
-                    <div class="form-group">
-                        <div class="label-row">
-                            <label class="form-label">Minimum Cut Interval</label>
-                            <span class="value-badge gradient-badge" id="minIntervalVal">1.2s</span>
-                        </div>
-                        <input type="range" id="minInterval" class="gradient-slider" min="0.5" max="5.0" step="0.1" value="1.2" oninput="updateMinIntervalVal(this.value)">
+                <div class="field">
+                    <div class="label-row">
+                        <span class="field-label">Minimum cut interval</span>
+                        <span class="value-mono" id="minIntervalVal">1.2s</span>
                     </div>
+                    <input type="range" id="minInterval" class="slider" min="0.5" max="5.0" step="0.1" value="1.2" oninput="updateMinIntervalVal(this.value)">
+                </div>
 
-                    <!-- Transition Effects -->
-                    <div class="form-group">
-                        <label class="form-label">Transition Style Engine</label>
-                        <div class="preset-buttons">
-                            <button class="trans-btn active" data-trans="mixed" onclick="selectTransition('mixed')">
-                                🔀 Dynamic Mixed Pro Transitions (CapCut Style)
-                            </button>
-                            <button class="trans-btn" data-trans="crossfade" onclick="selectTransition('crossfade')">
-                                ✨ Smooth Crossfade
-                            </button>
-                            <button class="trans-btn" data-trans="fade_black" onclick="selectTransition('fade_black')">
-                                🖤 Fade to Black
-                            </button>
-                            <button class="trans-btn" data-trans="fade_white" onclick="selectTransition('fade_white')">
-                                🤍 White Flash
-                            </button>
-                            <button class="trans-btn" data-trans="none" onclick="selectTransition('none')">
-                                ✂️ Clean Cut
-                            </button>
-                        </div>
+                <div class="field">
+                    <span class="field-label">Transitions</span>
+                    <div class="seg-control">
+                        <button class="seg-btn active" data-trans="mixed" onclick="selectTransition('mixed')">Dynamic mix</button>
+                        <button class="seg-btn" data-trans="crossfade" onclick="selectTransition('crossfade')">Crossfade</button>
+                        <button class="seg-btn" data-trans="fade_black" onclick="selectTransition('fade_black')">Fade to black</button>
+                        <button class="seg-btn" data-trans="fade_white" onclick="selectTransition('fade_white')">White flash</button>
+                        <button class="seg-btn" data-trans="none" onclick="selectTransition('none')">Clean cut</button>
                     </div>
+                </div>
 
-                    <!-- Transition Duration Slider -->
-                    <div class="form-group">
-                        <div class="label-row">
-                            <label class="form-label">Transition Duration</label>
-                            <span class="value-badge gradient-badge" id="transDurVal">0.5s</span>
-                        </div>
-                        <input type="range" id="transitionDuration" class="gradient-slider" min="0.1" max="1.0" step="0.1" value="0.5" oninput="document.getElementById('transDurVal').innerText = this.value + 's'">
+                <div class="field">
+                    <div class="label-row">
+                        <span class="field-label">Transition duration</span>
+                        <span class="value-mono" id="transDurVal">0.5s</span>
                     </div>
+                    <input type="range" id="transitionDuration" class="slider" min="0.1" max="1.0" step="0.1" value="0.5" oninput="document.getElementById('transDurVal').innerText = this.value + 's'">
+                </div>
 
-                    <!-- Aspect Ratio & Color Filter Settings -->
-                    <div class="controls-grid-2col">
-                        <div class="form-group">
-                            <label class="form-label">Canvas Aspect Ratio</label>
-                            <select id="aspectRatioSelect" class="form-select">
-                                <option value="16:9" selected>🖥️ 16:9 Landscape (YouTube / TV)</option>
-                                <option value="9:16">📱 9:16 Vertical (TikTok / Reels / Shorts)</option>
-                                <option value="1:1">🟦 1:1 Square (Instagram Feed)</option>
-                            </select>
-                        </div>
-
-                        <div class="form-group">
-                            <label class="form-label">Color Grading Style Filter</label>
-                            <select id="colorFilterSelect" class="form-select">
-                                <option value="none" selected>✨ None (Original Colors)</option>
-                                <option value="cinematic">🎬 Cinematic Warmth & Contrast</option>
-                                <option value="cyberpunk">⚡ Cyberpunk (Teal & Magenta)</option>
-                                <option value="vintage">📜 Sepia Vintage Look</option>
-                                <option value="vibrant">🌈 Vibrant Color Boost</option>
-                                <option value="monochrome">🔳 Black & White Monochrome</option>
-                            </select>
-                        </div>
+                <div class="field-grid-2">
+                    <div class="field">
+                        <span class="field-label">Aspect ratio</span>
+                        <select id="aspectRatioSelect" class="select">
+                            <option value="16:9" selected>16:9 · Landscape (YouTube)</option>
+                            <option value="9:16">9:16 · Vertical (TikTok, Reels)</option>
+                            <option value="1:1">1:1 · Square (Instagram)</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <span class="field-label">Color grade</span>
+                        <select id="colorFilterSelect" class="select">
+                            <option value="none" selected>None · original colors</option>
+                            <option value="cinematic">Cinematic · warm contrast</option>
+                            <option value="cyberpunk">Cyberpunk · teal & magenta</option>
+                            <option value="vintage">Vintage · sepia</option>
+                            <option value="vibrant">Vibrant · color boost</option>
+                            <option value="monochrome">Monochrome · black & white</option>
+                        </select>
                     </div>
                 </div>
 
                 <div class="action-row">
-                    <button id="analyzeBtn" class="btn btn-gradient-secondary" onclick="analyzeAudioBeats()" disabled>
-                        🔍 Detect Onset & Beat Timestamps
+                    <button id="analyzeBtn" class="btn btn-primary" onclick="analyzeAudioBeats()" disabled>
+                        <svg class="icon"><use href="#i-search"/></svg> Detect beats
                     </button>
                 </div>
 
-                <!-- Waveform Editor & Timeline Visualizer -->
-                <div id="beatResults" class="timeline-visual-box" style="display: none;">
-                    <div class="timeline-stats">
-                        <div class="stat-pill">BPM: <strong id="bpmVal">--</strong></div>
-                        <div class="stat-pill">Duration: <strong id="durationVal">--</strong></div>
-                        <div class="stat-pill">Cuts: <strong id="cutsCount">--</strong></div>
-                        <button id="resetBeatsBtn" class="btn btn-secondary btn-tiny" onclick="resetBeatsToDetected()" title="Restore the automatically detected beats">
-                            ↺ Reset to Detected
+                <div id="beatResults" class="analysis-panel" style="display: none;">
+                    <div class="stats-row">
+                        <div class="stat"><span class="stat-label">BPM</span><span class="stat-value" id="bpmVal">--</span></div>
+                        <div class="stat"><span class="stat-label">Duration</span><span class="stat-value" id="durationVal">--</span></div>
+                        <div class="stat"><span class="stat-label">Cuts</span><span class="stat-value" id="cutsCount">--</span></div>
+                        <div class="spacer"></div>
+                        <button id="resetBeatsBtn" class="btn btn-ghost btn-sm" onclick="resetBeatsToDetected()" title="Restore the automatically detected beats">
+                            <svg class="icon"><use href="#i-undo"/></svg> Reset
                         </button>
                     </div>
 
-                    <div class="track-title">Waveform & Cut Markers — click to seek · double-click to add a cut · drag a marker to move it (snaps to onsets) · double-click a marker to delete</div>
                     <div class="waveform-wrap" id="waveformWrap">
                         <canvas id="waveformCanvas"></canvas>
                         <div class="playhead" id="playhead"></div>
                         <div class="waveform-overlay" id="waveformOverlay"></div>
                     </div>
+                    <div class="wave-hint">
+                        <kbd>click</kbd> seek &nbsp;·&nbsp; <kbd>double-click</kbd> add cut &nbsp;·&nbsp; <kbd>drag marker</kbd> move (snaps to onsets) &nbsp;·&nbsp; <kbd>double-click marker</kbd> delete
+                    </div>
 
-                    <div class="track-title">Video Cuts — click a block to choose which clip plays there (AUTO cycles through your clips)</div>
-                    <div class="track-bar video-bar" id="videoTimelineTrack"></div>
+                    <span class="track-label">Cut sequence — click a block to pin a clip to that cut</span>
+                    <div class="cut-track" id="videoTimelineTrack"></div>
                 </div>
             </section>
 
-            <!-- SECTION 3: RENDER & OUTPUT PREVIEW -->
-            <section class="studio-card">
-                <div class="card-header">
-                    <div class="step-badge">3</div>
+            <!-- STEP 3: EXPORT -->
+            <section class="card">
+                <div class="card-head">
+                    <div class="step-chip">03</div>
                     <div>
-                        <h2>Generate Video & Preview Output</h2>
-                        <p class="card-desc">Render a fast low-res preview first, then the final video with full quality, multi-transitions, and color grading.</p>
+                        <div class="card-title">Export</div>
+                        <div class="card-sub">Render a fast low-res preview first, then generate the final video.</div>
                     </div>
                 </div>
 
-                <div class="render-section-body">
-                    <div class="controls-grid-2col">
-                        <div class="form-group">
-                            <label class="form-label">Export Quality</label>
-                            <select id="qualitySelect" class="form-select">
-                                <option value="standard" selected>🎯 Standard — 720p (fast)</option>
-                                <option value="high">💎 High — 1080p (best quality)</option>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label">Shuffle Seed (reproducible re-renders)</label>
-                            <div class="seed-row">
-                                <input type="number" id="seedInput" class="form-select seed-input" min="0" placeholder="Random">
-                                <button class="btn btn-secondary" onclick="rollSeed()" title="New random shuffle">🎲</button>
-                            </div>
+                <div class="field-grid-2">
+                    <div class="field">
+                        <span class="field-label">Quality</span>
+                        <select id="qualitySelect" class="select">
+                            <option value="standard" selected>Standard · 720p, fast</option>
+                            <option value="high">High · 1080p, best quality</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <span class="field-label">Shuffle seed</span>
+                        <div class="seed-row">
+                            <input type="number" id="seedInput" class="seed-input" min="0" placeholder="Random">
+                            <button class="btn btn-ghost" onclick="rollSeed()" title="New random shuffle">
+                                <svg class="icon"><use href="#i-refresh"/></svg>
+                            </button>
                         </div>
                     </div>
+                </div>
 
-                    <div class="render-buttons-row">
-                        <button id="previewRenderBtn" class="btn btn-gradient-secondary" onclick="startRender('preview')" disabled>
-                            ⚡ Quick Preview (480p)
-                        </button>
-                        <button id="renderBtn" class="btn btn-gradient-hero" onclick="startRender('final')" disabled>
-                            🚀 Generate Final Video
-                        </button>
-                    </div>
+                <div class="render-actions">
+                    <button id="previewRenderBtn" class="btn btn-soft btn-lg" onclick="startRender('preview')" disabled>
+                        <svg class="icon"><use href="#i-zap"/></svg> Quick preview
+                    </button>
+                    <button id="renderBtn" class="btn btn-primary btn-lg" onclick="startRender('final')" disabled>
+                        <svg class="icon"><use href="#i-sparkles"/></svg> Generate final video
+                    </button>
+                </div>
+            </section>
+        </div>
 
-                    <!-- Real-time Progress Monitor -->
-                    <div id="progressArea" class="progress-container" style="display: none;">
-                        <div class="progress-text-row">
-                            <span id="progressText">Processing video segments...</span>
-                            <div class="progress-right">
-                                <span id="progressPct" class="pct-text">0%</span>
-                                <button id="cancelBtn" class="btn btn-secondary btn-tiny" onclick="cancelRender()">✕ Cancel</button>
-                            </div>
-                        </div>
-                        <div class="progress-track">
-                            <div id="progressBar" class="progress-fill" style="width: 0%;"></div>
-                        </div>
-                    </div>
+        <!-- ============================ RAIL ============================= -->
+        <aside class="rail-col">
+            <!-- Output monitor -->
+            <section class="card">
+                <div class="rail-title"><svg class="icon"><use href="#i-monitor"/></svg> Output monitor</div>
 
-                    <!-- Output Preview & Download -->
-                    <div id="previewArea" class="output-preview-box" style="display: none;">
-                        <h3 class="preview-title" id="previewTitle">✨ Finished Video Preview</h3>
-                        <div class="player-wrapper">
-                            <video id="outputVideoPlayer" controls style="width: 100%; border-radius: 12px;"></video>
-                        </div>
-                        <div class="result-meta" id="resultMeta"></div>
-                        <div class="download-action-row">
-                            <a id="downloadBtn" href="#" class="btn btn-gradient-success" download>
-                                ⬇️ Download Finished MP4 Video
-                            </a>
+                <div id="outputEmpty" class="output-empty">
+                    <svg class="icon"><use href="#i-play"/></svg>
+                    <p>Your rendered video will appear here. Upload media and detect beats to get started.</p>
+                </div>
+
+                <div id="progressArea" class="progress-wrap" style="display: none;">
+                    <div class="progress-head">
+                        <span id="progressText">Processing…</span>
+                        <div class="progress-head-right">
+                            <span id="progressPct" class="pct">0%</span>
+                            <button id="cancelBtn" class="btn btn-ghost btn-sm" onclick="cancelRender()">
+                                <svg class="icon"><use href="#i-x"/></svg> Cancel
+                            </button>
                         </div>
                     </div>
+                    <div class="progress-track">
+                        <div id="progressBar" class="progress-fill" style="width: 0%;"></div>
+                    </div>
+                </div>
+
+                <div id="previewArea" class="output-preview" style="display: none;">
+                    <div class="preview-title" id="previewTitle">Finished video</div>
+                    <div class="player-shell">
+                        <video id="outputVideoPlayer" controls></video>
+                    </div>
+                    <div class="result-meta" id="resultMeta"></div>
+                    <a id="downloadBtn" href="#" class="btn btn-success btn-block" download>
+                        <svg class="icon"><use href="#i-download"/></svg> Download MP4
+                    </a>
                 </div>
             </section>
 
-            <!-- SECTION 4: RENDER HISTORY -->
-            <section class="studio-card">
-                <div class="card-header">
-                    <div class="step-badge">4</div>
-                    <div>
-                        <h2>Render History</h2>
-                        <p class="card-desc">Your recent renders — play them back or download again anytime.</p>
-                    </div>
-                </div>
-                <div id="galleryEmpty" class="hint-text">No renders yet. Generate your first video above!</div>
-                <div id="galleryGrid" class="gallery-grid"></div>
+            <!-- History -->
+            <section class="card">
+                <div class="rail-title"><svg class="icon"><use href="#i-clock"/></svg> Render history</div>
+                <div id="galleryEmpty" class="empty-note">No renders yet — your finished videos will be listed here.</div>
+                <div id="galleryGrid" class="history-list"></div>
             </section>
-        </main>
+        </aside>
     </div>
 
     <!-- Hidden state elements -->

@@ -21,6 +21,7 @@ const SNAP_WINDOW = 0.08;   // seconds; marker drag snaps to onsets within this
 const MIN_GAP = 0.15;       // minimum spacing between cut markers
 
 const $ = (id) => document.getElementById(id);
+const icon = (name) => `<svg class="icon"><use href="#i-${name}"/></svg>`;
 
 // Init ----------------------------------------------------------------------
 document.addEventListener('DOMContentLoaded', () => {
@@ -60,7 +61,7 @@ function setupDragAndDrop() {
 
 // Small control handlers ----------------------------------------------------
 function selectCutPreset(presetKey) {
-    document.querySelectorAll('.preset-btn').forEach((btn) =>
+    document.querySelectorAll('.seg-btn[data-preset]').forEach((btn) =>
         btn.classList.toggle('active', btn.dataset.preset === presetKey));
     $('beatPreset').value = presetKey;
     const interval = { fixed_2s: 2.0, fixed_3s: 3.0, fast: 1.0 }[presetKey];
@@ -75,7 +76,7 @@ function updateMinIntervalVal(val) {
 }
 
 function selectTransition(transKey) {
-    document.querySelectorAll('.trans-btn').forEach((btn) =>
+    document.querySelectorAll('.seg-btn[data-trans]').forEach((btn) =>
         btn.classList.toggle('active', btn.dataset.trans === transKey));
     $('transitionType').value = transKey;
 }
@@ -143,17 +144,17 @@ function renderClipsGrid() {
     grid.innerHTML = '';
     state.videos.forEach((v, index) => {
         const chip = document.createElement('div');
-        chip.className = 'clip-card-chip';
+        chip.className = 'clip-chip';
         chip.innerHTML = `
-            <div style="display: flex; align-items: center; gap: 6px; overflow: hidden;">
-                <span class="clip-index-badge">${index + 1}</span>
-                <span class="clip-name">${escapeHtml(v.original_name)}</span>
+            <div class="clip-chip-left">
+                <span class="clip-num">${index + 1}</span>
+                <span class="clip-label">${escapeHtml(v.original_name)}</span>
             </div>
-            <div style="display: flex; align-items: center; gap: 4px;">
-                <button class="btn btn-secondary btn-tiny" title="Extract Audio Track">🎵 Use Audio</button>
-                <button class="btn btn-secondary btn-tiny remove-btn" title="Remove Clip">✕</button>
+            <div class="clip-chip-actions">
+                <button class="icon-btn use-audio" title="Use this clip's audio track">${icon('music')}</button>
+                <button class="icon-btn danger remove-btn" title="Remove clip">${icon('x')}</button>
             </div>`;
-        chip.querySelector('[title="Extract Audio Track"]')
+        chip.querySelector('.use-audio')
             .addEventListener('click', () => extractAudioFromClip(v.filename));
         chip.querySelector('.remove-btn')
             .addEventListener('click', () => removeVideoClip(index));
@@ -215,7 +216,7 @@ async function analyzeAudioBeats() {
     if (!state.audio) return;
     const btn = $('analyzeBtn');
     btn.disabled = true;
-    btn.innerText = '⏳ Analyzing Onset Beats & Rhythm...';
+    btn.innerHTML = `${icon('search')} Analyzing rhythm…`;
 
     const formData = new FormData();
     formData.append('audio_filename', state.audio.filename);
@@ -245,7 +246,7 @@ async function analyzeAudioBeats() {
         alert('Beat analysis failed. Try again.');
     } finally {
         btn.disabled = false;
-        btn.innerText = '🔍 Re-Detect Onset & Beat Timestamps';
+        btn.innerHTML = `${icon('search')} Re-detect beats`;
     }
 }
 
@@ -436,13 +437,6 @@ function deleteBeat(index) {
 }
 
 // Timeline cut blocks -------------------------------------------------------
-const CUT_COLORS = [
-    'linear-gradient(135deg, rgba(139, 92, 246, 0.8), rgba(99, 102, 241, 0.8))',
-    'linear-gradient(135deg, rgba(56, 189, 248, 0.8), rgba(59, 130, 246, 0.8))',
-    'linear-gradient(135deg, rgba(236, 72, 153, 0.8), rgba(244, 63, 94, 0.8))',
-    'linear-gradient(135deg, rgba(16, 185, 129, 0.8), rgba(5, 150, 105, 0.8))',
-];
-
 function renderTimeline() {
     const track = $('videoTimelineTrack');
     track.innerHTML = '';
@@ -451,16 +445,17 @@ function renderTimeline() {
     for (let i = 0; i < state.beats.length - 1; i++) {
         const t1 = state.beats[i];
         const t2 = state.beats[i + 1];
+        const assigned = state.segmentClips[i];
+        const isAuto = assigned === null || assigned === undefined;
         const block = document.createElement('div');
-        block.className = 'timeline-clip-block clickable';
+        block.className = 'cut-block'
+            + (i % 2 ? ' alt' : '')
+            + (isAuto ? '' : ' assigned');
         block.style.left = `${(t1 / state.duration) * 100}%`;
         block.style.width = `${((t2 - t1) / state.duration) * 100}%`;
-        block.style.background = CUT_COLORS[i % CUT_COLORS.length];
-        const assigned = state.segmentClips[i];
-        block.innerText = assigned === null || assigned === undefined
-            ? `${i + 1}` : `${i + 1}·📹${assigned + 1}`;
-        block.title = assigned === null || assigned === undefined
-            ? `Cut #${i + 1}: AUTO (click to pick a clip)`
+        block.innerText = isAuto ? `${i + 1}` : `${i + 1}·C${assigned + 1}`;
+        block.title = isAuto
+            ? `Cut #${i + 1}: auto (click to pin a clip)`
             : `Cut #${i + 1}: clip ${assigned + 1} (click to change)`;
         block.addEventListener('click', () => cycleSegmentClip(i));
         track.appendChild(block);
@@ -505,6 +500,7 @@ async function startRender(kind) {
         return;
     }
     setRenderButtonsDisabled(true);
+    $('outputEmpty').style.display = 'none';
     $('progressArea').style.display = 'flex';
     $('previewArea').style.display = 'none';
     updateProgressBar(0, kind === 'preview'
@@ -589,14 +585,19 @@ function handleStatusUpdate(data) {
     state.taskId = null;
 
     if (data.status === 'completed' && data.result && data.result.filename) {
+        $('progressArea').style.display = 'none';
         showResult(data);
         loadGallery();
-    } else if (data.status === 'failed') {
-        alert(`Render failed: ${data.error || 'unknown error'}`);
-        $('progressArea').style.display = 'none';
-    } else {
-        $('progressArea').style.display = 'none';
+        return;
     }
+    if (data.status === 'failed') {
+        alert(`Render failed: ${data.error || 'unknown error'}`);
+    }
+    $('progressArea').style.display = 'none';
+    if ($('previewArea').style.display === 'none') {
+        $('outputEmpty').style.display = 'flex';
+    }
+    loadGallery();
 }
 
 async function cancelRender() {
@@ -625,6 +626,7 @@ async function playExport(filename) {
     } catch (err) { /* fall back to the API stream */ }
     player.src = url;
     $('downloadBtn').href = `/api/download/${filename}`;
+    $('outputEmpty').style.display = 'none';
     $('previewArea').style.display = 'flex';
     player.play().catch(() => {});
 }
@@ -632,10 +634,10 @@ async function playExport(filename) {
 function showResult(data) {
     const isPreview = data.kind === 'preview';
     $('previewTitle').innerText = isPreview
-        ? '⚡ Quick Preview (480p) — happy with it? Render the final!'
-        : '✨ Finished Video Preview';
+        ? 'Quick preview (480p) — happy with it? Render the final.'
+        : 'Finished video';
     $('resultMeta').innerText =
-        `Quality: ${data.quality} · Seed: ${data.seed} · Rendered ${new Date().toLocaleTimeString()}`;
+        `quality ${data.quality} · seed ${data.seed} · rendered ${new Date().toLocaleTimeString()}`;
     playExport(data.result.filename);
 }
 
@@ -655,38 +657,45 @@ async function loadGallery() {
 }
 
 function galleryCard(render) {
-    const card = document.createElement('div');
-    card.className = 'gallery-card';
-    const statusClass = { completed: 'ok', failed: 'err', canceled: 'warn' }[render.status] || 'warn';
+    const row = document.createElement('div');
+    row.className = 'history-row';
+    const dotClass = {
+        completed: 'ok', failed: 'err', canceled: 'warn', processing: 'run',
+    }[render.status] || 'warn';
     const when = render.created_at
         ? new Date(render.created_at).toLocaleString() : '';
-    card.innerHTML = `
-        <div class="gallery-card-top">
-            <span class="status-chip ${statusClass}">${render.status}</span>
-            <span class="gallery-kind">${render.kind === 'preview' ? '⚡ preview' : '🎬 ' + (render.quality || 'final')}</span>
+    const kindLabel = render.kind === 'preview'
+        ? 'preview' : (render.quality || 'final');
+    row.innerHTML = `
+        <span class="h-dot ${dotClass}" title="${escapeHtml(render.status)}"></span>
+        <div class="h-main">
+            <span class="h-kind">${escapeHtml(kindLabel)}</span>
+            <span class="h-meta">${escapeHtml(when)}${render.seed != null ? ` · seed ${render.seed}` : ''}</span>
         </div>
-        <div class="gallery-meta">${escapeHtml(when)}${render.seed != null ? ` · seed ${render.seed}` : ''}</div>
-        <div class="gallery-actions"></div>`;
-    const actions = card.querySelector('.gallery-actions');
+        <div class="h-actions"></div>`;
+    const actions = row.querySelector('.h-actions');
     if (render.status === 'completed' && render.result && render.result.filename) {
         const playBtn = document.createElement('button');
-        playBtn.className = 'btn btn-secondary btn-tiny';
-        playBtn.innerText = '▶ Play';
+        playBtn.className = 'icon-btn';
+        playBtn.title = 'Play in output monitor';
+        playBtn.innerHTML = icon('play');
         playBtn.addEventListener('click', () => {
             playExport(render.result.filename);
-            $('previewArea').scrollIntoView({ behavior: 'smooth' });
+            $('previewArea').scrollIntoView({ behavior: 'smooth', block: 'center' });
         });
         const dlLink = document.createElement('a');
-        dlLink.className = 'btn btn-secondary btn-tiny';
-        dlLink.innerText = '⬇ Download';
+        dlLink.className = 'icon-btn';
+        dlLink.title = 'Download MP4';
+        dlLink.innerHTML = icon('download');
         dlLink.href = `/api/download/${render.result.filename}`;
         dlLink.setAttribute('download', '');
         actions.append(playBtn, dlLink);
     } else if (render.status === 'failed' && render.error) {
-        const err = document.createElement('div');
-        err.className = 'gallery-error';
-        err.innerText = render.error.slice(0, 120);
+        const err = document.createElement('span');
+        err.className = 'h-error';
+        err.title = render.error;
+        err.innerText = render.error;
         actions.appendChild(err);
     }
-    return card;
+    return row;
 }
