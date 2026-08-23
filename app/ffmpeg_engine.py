@@ -340,7 +340,7 @@ def _build_filter_graph(plan, width: int, height: int, fps: int,
     return ";\n".join(lines)
 
 
-_TIME_RE = re.compile(r"time=(\d+):(\d+):([\d.]+)")
+_TIME_RE = re.compile(r"out_time=(\d+):(\d+):([\d.]+)")
 
 
 def _run_with_progress(cmd: List[str], total_duration: float,
@@ -354,15 +354,20 @@ def _run_with_progress(cmd: List[str], total_duration: float,
     def _drain_stderr():
         for line in proc.stderr:
             stderr_chunks.append(line)
-            m = _TIME_RE.search(line)
-            if m and total_duration > 0 and progress_callback:
-                done = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
-                pct = 15.0 + min(1.0, done / total_duration) * 80.0
-                progress_callback(pct, f"Encoding video... {done:.1f}s / {total_duration:.1f}s")
 
     drain = threading.Thread(target=_drain_stderr, daemon=True)
     drain.start()
 
+    for line in proc.stdout:
+        line_str = line.strip()
+        if line_str.startswith("out_time="):
+            m = _TIME_RE.match(line_str)
+            if m and total_duration > 0 and progress_callback:
+                done = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+                pct = 10.0 + min(1.0, done / total_duration) * 85.0
+                progress_callback(pct, f"Encoding video... {done:.1f}s / {total_duration:.1f}s")
+
+    proc.stdout.close()
     proc.wait()
     drain.join(timeout=5)
     if proc.returncode != 0:
