@@ -7,7 +7,7 @@ cd "$SCRIPT_DIR"
 if [ ! -d "venv" ]; then
     echo "Creating python virtual environment..."
     python3 -m venv venv
-    ./venv/bin/pip install moviepy librosa soundfile imageio-ffmpeg numpy fastapi uvicorn python-multipart
+    ./venv/bin/pip install -r requirements.txt
 fi
 
 echo "Starting BeatSync Studio Server..."

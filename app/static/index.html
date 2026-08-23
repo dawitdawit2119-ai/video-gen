@@ -69,13 +69,13 @@
                 </div>
             </section>
 
-            <!-- SECTION 2: BEAT DETECTION & MULTI-TRANSITIONS -->
+            <!-- SECTION 2: BEAT DETECTION, WAVEFORM EDITING & FX -->
             <section class="studio-card">
                 <div class="card-header">
                     <div class="step-badge">2</div>
                     <div>
-                        <h2>Rhythm Slicing, Multi-Transitions & Video FX</h2>
-                        <p class="card-desc">Detect peak drum/bass rhythm hits, configure multi-transition effects, aspect ratios, and color grading filters.</p>
+                        <h2>Rhythm Slicing, Beat Editing & Video FX</h2>
+                        <p class="card-desc">Detect peak drum/bass rhythm hits, fine-tune cut points on the waveform, and configure transitions, aspect ratio, and color grading.</p>
                     </div>
                 </div>
 
@@ -108,7 +108,7 @@
                         <input type="range" id="minInterval" class="gradient-slider" min="0.5" max="5.0" step="0.1" value="1.2" oninput="updateMinIntervalVal(this.value)">
                     </div>
 
-                    <!-- Transition Effects (Multi-Transition Supported!) -->
+                    <!-- Transition Effects -->
                     <div class="form-group">
                         <label class="form-label">Transition Style Engine</label>
                         <div class="preset-buttons">
@@ -118,8 +118,11 @@
                             <button class="trans-btn" data-trans="crossfade" onclick="selectTransition('crossfade')">
                                 ✨ Smooth Crossfade
                             </button>
-                            <button class="trans-btn" data-trans="fade" onclick="selectTransition('fade')">
+                            <button class="trans-btn" data-trans="fade_black" onclick="selectTransition('fade_black')">
                                 🖤 Fade to Black
+                            </button>
+                            <button class="trans-btn" data-trans="fade_white" onclick="selectTransition('fade_white')">
+                                🤍 White Flash
                             </button>
                             <button class="trans-btn" data-trans="none" onclick="selectTransition('none')">
                                 ✂️ Clean Cut
@@ -130,7 +133,7 @@
                     <!-- Transition Duration Slider -->
                     <div class="form-group">
                         <div class="label-row">
-                            <label class="form-label">Transition Crossfade Duration</label>
+                            <label class="form-label">Transition Duration</label>
                             <span class="value-badge gradient-badge" id="transDurVal">0.5s</span>
                         </div>
                         <input type="range" id="transitionDuration" class="gradient-slider" min="0.1" max="1.0" step="0.1" value="0.5" oninput="document.getElementById('transDurVal').innerText = this.value + 's'">
@@ -167,20 +170,26 @@
                     </button>
                 </div>
 
-                <!-- Timeline Visualizer Box -->
+                <!-- Waveform Editor & Timeline Visualizer -->
                 <div id="beatResults" class="timeline-visual-box" style="display: none;">
                     <div class="timeline-stats">
                         <div class="stat-pill">BPM: <strong id="bpmVal">--</strong></div>
                         <div class="stat-pill">Duration: <strong id="durationVal">--</strong></div>
-                        <div class="stat-pill">Rhythm Hits: <strong id="cutsCount">--</strong></div>
+                        <div class="stat-pill">Cuts: <strong id="cutsCount">--</strong></div>
+                        <button id="resetBeatsBtn" class="btn btn-secondary btn-tiny" onclick="resetBeatsToDetected()" title="Restore the automatically detected beats">
+                            ↺ Reset to Detected
+                        </button>
                     </div>
 
-                    <div class="timeline-tracks">
-                        <div class="track-title">Video Cuts & Multi-Transitions</div>
-                        <div class="track-bar video-bar" id="videoTimelineTrack"></div>
-                        <div class="track-title" style="margin-top: 10px;">Audio Onset Rhythm Hits</div>
-                        <div class="track-bar audio-bar" id="audioTimelineTrack"></div>
+                    <div class="track-title">Waveform & Cut Markers — click to seek · double-click to add a cut · drag a marker to move it (snaps to onsets) · double-click a marker to delete</div>
+                    <div class="waveform-wrap" id="waveformWrap">
+                        <canvas id="waveformCanvas"></canvas>
+                        <div class="playhead" id="playhead"></div>
+                        <div class="waveform-overlay" id="waveformOverlay"></div>
                     </div>
+
+                    <div class="track-title">Video Cuts — click a block to choose which clip plays there (AUTO cycles through your clips)</div>
+                    <div class="track-bar video-bar" id="videoTimelineTrack"></div>
                 </div>
             </section>
 
@@ -190,20 +199,45 @@
                     <div class="step-badge">3</div>
                     <div>
                         <h2>Generate Video & Preview Output</h2>
-                        <p class="card-desc">Render your final automated beat-synced video with multi-transitions and color grading.</p>
+                        <p class="card-desc">Render a fast low-res preview first, then the final video with full quality, multi-transitions, and color grading.</p>
                     </div>
                 </div>
 
                 <div class="render-section-body">
-                    <button id="renderBtn" class="btn btn-gradient-hero" onclick="startRender()" disabled>
-                        🚀 Generate Automated Video
-                    </button>
+                    <div class="controls-grid-2col">
+                        <div class="form-group">
+                            <label class="form-label">Export Quality</label>
+                            <select id="qualitySelect" class="form-select">
+                                <option value="standard" selected>🎯 Standard — 720p (fast)</option>
+                                <option value="high">💎 High — 1080p (best quality)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Shuffle Seed (reproducible re-renders)</label>
+                            <div class="seed-row">
+                                <input type="number" id="seedInput" class="form-select seed-input" min="0" placeholder="Random">
+                                <button class="btn btn-secondary" onclick="rollSeed()" title="New random shuffle">🎲</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="render-buttons-row">
+                        <button id="previewRenderBtn" class="btn btn-gradient-secondary" onclick="startRender('preview')" disabled>
+                            ⚡ Quick Preview (480p)
+                        </button>
+                        <button id="renderBtn" class="btn btn-gradient-hero" onclick="startRender('final')" disabled>
+                            🚀 Generate Final Video
+                        </button>
+                    </div>
 
                     <!-- Real-time Progress Monitor -->
                     <div id="progressArea" class="progress-container" style="display: none;">
                         <div class="progress-text-row">
                             <span id="progressText">Processing video segments...</span>
-                            <span id="progressPct" class="pct-text">0%</span>
+                            <div class="progress-right">
+                                <span id="progressPct" class="pct-text">0%</span>
+                                <button id="cancelBtn" class="btn btn-secondary btn-tiny" onclick="cancelRender()">✕ Cancel</button>
+                            </div>
                         </div>
                         <div class="progress-track">
                             <div id="progressBar" class="progress-fill" style="width: 0%;"></div>
@@ -212,10 +246,11 @@
 
                     <!-- Output Preview & Download -->
                     <div id="previewArea" class="output-preview-box" style="display: none;">
-                        <h3 class="preview-title">✨ Finished Video Preview</h3>
+                        <h3 class="preview-title" id="previewTitle">✨ Finished Video Preview</h3>
                         <div class="player-wrapper">
                             <video id="outputVideoPlayer" controls style="width: 100%; border-radius: 12px;"></video>
                         </div>
+                        <div class="result-meta" id="resultMeta"></div>
                         <div class="download-action-row">
                             <a id="downloadBtn" href="#" class="btn btn-gradient-success" download>
                                 ⬇️ Download Finished MP4 Video
@@ -223,6 +258,19 @@
                         </div>
                     </div>
                 </div>
+            </section>
+
+            <!-- SECTION 4: RENDER HISTORY -->
+            <section class="studio-card">
+                <div class="card-header">
+                    <div class="step-badge">4</div>
+                    <div>
+                        <h2>Render History</h2>
+                        <p class="card-desc">Your recent renders — play them back or download again anytime.</p>
+                    </div>
+                </div>
+                <div id="galleryEmpty" class="hint-text">No renders yet. Generate your first video above!</div>
+                <div id="galleryGrid" class="gallery-grid"></div>
             </section>
         </main>
     </div>

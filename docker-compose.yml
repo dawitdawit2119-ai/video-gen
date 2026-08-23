@@ -1,5 +1,7 @@
 version: '3.8'
 
+# Override secrets via a .env file next to this compose file:
+#   POSTGRES_PASSWORD=..., MINIO_ROOT_USER=..., MINIO_ROOT_PASSWORD=...
 services:
   postgres:
     image: postgres:15-alpine
@@ -7,8 +9,8 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: beatsync_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgrespassword
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgrespassword}
     ports:
       - "5433:5432"
     volumes:
@@ -25,8 +27,8 @@ services:
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadminpassword
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadminpassword}
     ports:
       - "9005:9000"
       - "9006:9001"
@@ -47,11 +49,17 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - DATABASE_URL=postgresql://postgres:postgrespassword@postgres:5432/beatsync_db
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgrespassword}@postgres:5432/beatsync_db
       - MINIO_ENDPOINT=minio:9000
-      - MINIO_ACCESS_KEY=minioadmin
-      - MINIO_SECRET_KEY=minioadminpassword
+      # Endpoint the browser can reach, used for presigned playback URLs.
+      - MINIO_PUBLIC_ENDPOINT=${MINIO_PUBLIC_ENDPOINT:-localhost:9005}
+      - MINIO_ACCESS_KEY=${MINIO_ROOT_USER:-minioadmin}
+      - MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD:-minioadminpassword}
       - MINIO_SECURE=false
+      - RENDER_ENGINE=auto
+      - MAX_CONCURRENT_RENDERS=${MAX_CONCURRENT_RENDERS:-2}
+      - MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-500}
+      - RETENTION_HOURS=${RETENTION_HOURS:-24}
     depends_on:
       postgres:
         condition: service_healthy

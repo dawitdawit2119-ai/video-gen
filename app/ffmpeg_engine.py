@@ -1,0 +1,297 @@
+"""Native ffmpeg render engine.
+
+Builds a single ffmpeg filter graph (scale/crop -> xfade transitions -> color
+grade) and encodes in one pass. This is dramatically faster than per-frame
+Python processing and gives real GPU-decodable transitions with exact,
+beat-centered timing.
+"""
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Sequence
+
+from app.planning import QUALITY_PRESETS, plan_segments, target_size
+
+ProgressCallback = Optional[Callable[[float, str], None]]
+
+# Engine-agnostic transition names -> ffmpeg xfade transition names.
+XFADE_TRANSITIONS = {
+    "crossfade": "fade",
+    "fade_black": "fadeblack",
+    "fade_white": "fadewhite",
+    "wipe_left": "wipeleft",
+    "wipe_right": "wiperight",
+    "slide_up": "slideup",
+    "slide_down": "slidedown",
+    "circle_open": "circleopen",
+    "smooth_left": "smoothleft",
+    "smooth_right": "smoothright",
+}
+
+COLOR_FILTER_GRAPHS = {
+    "cinematic": "eq=contrast=1.22:saturation=1.05,colorchannelmixer=rr=1.08:bb=0.92",
+    "cyberpunk": "colorchannelmixer=rr=1.15:gg=0.85:bb=1.2,eq=contrast=1.1",
+    "vintage": ("colorchannelmixer=rr=.393:rg=.769:rb=.189"
+                ":gr=.349:gg=.686:gb=.168:br=.272:bg=.534:bb=.131"),
+    "vibrant": "eq=contrast=1.18:saturation=1.35",
+    "monochrome": "hue=s=0",
+}
+
+_DURATION_RE = re.compile(r"Duration:\s*(\d+):(\d+):([\d.]+)")
+_VIDEO_DIMS_RE = re.compile(r"Video:.*?\D(\d{2,5})x(\d{2,5})")
+_OUT_TIME_RE = re.compile(r"out_time=(\d+):(\d+):([\d.]+)")
+
+
+def ffmpeg_exe() -> str:
+    """Resolve the ffmpeg binary: PATH first, then the imageio-ffmpeg bundle."""
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    import imageio_ffmpeg
+    return imageio_ffmpeg.get_ffmpeg_exe()
+
+
+def probe_media(path: str) -> Dict[str, Any]:
+    """Read duration, video dimensions, and stream presence via ffmpeg -i."""
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"Media file not found: {path}")
+    proc = subprocess.run(
+        [ffmpeg_exe(), "-hide_banner", "-i", path],
+        capture_output=True, text=True, errors="replace",
+    )
+    info = proc.stderr or ""
+    duration = 0.0
+    m = _DURATION_RE.search(info)
+    if m:
+        duration = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+    dims = _VIDEO_DIMS_RE.search(info)
+    return {
+        "duration": duration,
+        "width": int(dims.group(1)) if dims else None,
+        "height": int(dims.group(2)) if dims else None,
+        "has_video": "Video:" in info,
+        "has_audio": "Audio:" in info,
+    }
+
+
+def extract_audio(video_path: str, output_audio_path: str) -> Dict[str, Any]:
+    """Extract the audio track of a video to MP3."""
+    info = probe_media(video_path)
+    if not info["has_audio"]:
+        raise ValueError("The uploaded video file does not contain an audio track.")
+
+    os.makedirs(os.path.dirname(output_audio_path) or ".", exist_ok=True)
+    proc = subprocess.run(
+        [ffmpeg_exe(), "-y", "-i", video_path, "-vn",
+         "-c:a", "libmp3lame", "-q:a", "2", output_audio_path],
+        capture_output=True, text=True, errors="replace",
+    )
+    if proc.returncode != 0 or not os.path.exists(output_audio_path):
+        raise RuntimeError(f"Audio extraction failed: {(proc.stderr or '')[-500:]}")
+    return {
+        "success": True,
+        "output_path": output_audio_path,
+        "filename": os.path.basename(output_audio_path),
+        "duration": round(info["duration"], 2),
+    }
+
+
+def _fmt(value: float) -> str:
+    return f"{value:.4f}"
+
+
+def _input_args(segments) -> List[str]:
+    args: List[str] = []
+    for seg, path in segments:
+        if seg.loop:
+            # Source is shorter than the needed length: loop it at input level.
+            args += ["-stream_loop", "-1", "-t", _fmt(seg.length + 0.5), "-i", path]
+        else:
+            args += ["-ss", _fmt(seg.src_start), "-t", _fmt(seg.length + 0.5), "-i", path]
+    return args
+
+
+def _build_filter_graph(plan, width: int, height: int, fps: int,
+                        color_filter: str, audio_input_index: int) -> str:
+    """Compose the full filter graph: normalize inputs, xfade chain, color, audio."""
+    lines: List[str] = []
+    n = len(plan.segments)
+
+    for k, seg in enumerate(plan.segments):
+        lines.append(
+            f"[{k}:v]fps={fps},scale={width}:{height}:force_original_aspect_ratio=increase,"
+            f"crop={width}:{height},setsar=1,settb=AVTB,"
+            f"trim=duration={_fmt(seg.length)},setpts=PTS-STARTPTS,format=yuv420p[v{k}]"
+        )
+
+    if n == 1:
+        last_label = "v0"
+    elif plan.transition_duration <= 0:
+        inputs = "".join(f"[v{k}]" for k in range(n))
+        lines.append(f"{inputs}concat=n={n}:v=1:a=0[vcat]")
+        last_label = "vcat"
+    else:
+        prev = "v0"
+        for j in range(1, n):
+            seg = plan.segments[j]
+            transition = XFADE_TRANSITIONS.get(seg.transition or "crossfade", "fade")
+            out = f"x{j}" if j < n - 1 else "xlast"
+            lines.append(
+                f"[{prev}][v{j}]xfade=transition={transition}"
+                f":duration={_fmt(plan.transition_duration)}"
+                f":offset={_fmt(seg.out_start)}[{out}]"
+            )
+            prev = out
+        last_label = prev
+
+    color_graph = COLOR_FILTER_GRAPHS.get(color_filter)
+    if color_graph:
+        lines.append(f"[{last_label}]{color_graph},format=yuv420p[vout]")
+    else:
+        lines.append(f"[{last_label}]format=yuv420p[vout]")
+
+    total = plan.total_duration
+    fade_start = max(0.0, total - 0.8)
+    lines.append(
+        f"[{audio_input_index}:a]atrim=duration={_fmt(total)},asetpts=PTS-STARTPTS,"
+        f"afade=t=out:st={_fmt(fade_start)}:d=0.8[aout]"
+    )
+    return ";\n".join(lines)
+
+
+def _run_with_progress(cmd: List[str], total_duration: float,
+                       progress_callback: ProgressCallback) -> None:
+    proc = subprocess.Popen(
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, errors="replace",
+    )
+    stderr_chunks: List[str] = []
+
+    def _drain_stderr():
+        for line in proc.stderr:
+            stderr_chunks.append(line)
+
+    drain = threading.Thread(target=_drain_stderr, daemon=True)
+    drain.start()
+
+    for line in proc.stdout:
+        m = _OUT_TIME_RE.match(line.strip())
+        if m and total_duration > 0 and progress_callback:
+            done = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+            pct = 15.0 + min(1.0, done / total_duration) * 80.0
+            progress_callback(pct, f"Encoding video... {done:.1f}s / {total_duration:.1f}s")
+
+    proc.stdout.close()
+    proc.wait()
+    drain.join(timeout=5)
+    if proc.returncode != 0:
+        tail = "".join(stderr_chunks)[-800:]
+        raise RuntimeError(f"ffmpeg render failed (exit {proc.returncode}): {tail}")
+
+
+def render_ffmpeg(
+    audio_path: str,
+    video_paths: Sequence[str],
+    beat_times: Sequence[float],
+    output_path: str,
+    transition_type: str = "mixed",
+    transition_duration: float = 0.5,
+    aspect_ratio: str = "16:9",
+    color_filter: str = "none",
+    randomize_clips: bool = True,
+    quality: str = "standard",
+    seed: Optional[int] = None,
+    segment_clips: Optional[Sequence[Optional[int]]] = None,
+    progress_callback: ProgressCallback = None,
+) -> Dict[str, Any]:
+    """Render the beat-synced montage with a single ffmpeg pass."""
+    if progress_callback:
+        progress_callback(3.0, "Probing media files...")
+
+    source_infos = [probe_media(vp) for vp in video_paths]
+    usable = [(vp, info) for vp, info in zip(video_paths, source_infos)
+              if info["has_video"] and info["duration"] > 0.1]
+    if not usable:
+        raise ValueError("Could not load any valid video clips.")
+    paths = [vp for vp, _ in usable]
+    durations = [info["duration"] for _, info in usable]
+
+    audio_info = probe_media(audio_path)
+    if not audio_info["has_audio"]:
+        raise ValueError("Audio file has no audio stream.")
+
+    plan = plan_segments(
+        beat_times, durations,
+        transition_type=transition_type,
+        transition_duration=transition_duration,
+        randomize_clips=randomize_clips,
+        seed=seed,
+        segment_clips=segment_clips,
+    )
+    # Never render past the end of the audio track.
+    if audio_info["duration"] > 0:
+        plan.total_duration = min(plan.total_duration, audio_info["duration"])
+
+    quality_cfg = QUALITY_PRESETS.get(quality, QUALITY_PRESETS["standard"])
+    first_dims = (usable[0][1]["width"], usable[0][1]["height"])
+    width, height = target_size(aspect_ratio, quality, first_dims)
+
+    if progress_callback:
+        progress_callback(8.0, f"Planning {len(plan.segments)} beat-synced cuts...")
+
+    seg_inputs = [(seg, paths[seg.source]) for seg in plan.segments]
+    graph = _build_filter_graph(
+        plan, width, height, quality_cfg["fps"], color_filter,
+        audio_input_index=len(seg_inputs),
+    )
+
+    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+    # A filter graph with many segments can exceed the OS command-line limit,
+    # so it is always passed via a script file.
+    graph_file = tempfile.NamedTemporaryFile(
+        "w", suffix=".filter", delete=False, dir=os.path.dirname(output_path) or None
+    )
+    try:
+        graph_file.write(graph)
+        graph_file.close()
+
+        cmd = [
+            ffmpeg_exe(), "-y",
+            *_input_args(seg_inputs),
+            "-i", audio_path,
+            "-filter_complex_script", graph_file.name,
+            "-map", "[vout]", "-map", "[aout]",
+            "-c:v", "libx264",
+            "-preset", quality_cfg["preset"],
+            "-crf", str(quality_cfg["crf"]),
+            "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "192k",
+            "-movflags", "+faststart",
+            "-t", _fmt(plan.total_duration),
+            "-progress", "pipe:1", "-nostats", "-loglevel", "error",
+            output_path,
+        ]
+        _run_with_progress(cmd, plan.total_duration, progress_callback)
+    finally:
+        try:
+            os.unlink(graph_file.name)
+        except OSError:
+            pass
+
+    if progress_callback:
+        progress_callback(100.0, "Video rendering complete!")
+
+    return {
+        "success": True,
+        "engine": "ffmpeg",
+        "output_path": output_path,
+        "filename": os.path.basename(output_path),
+        "duration": round(plan.total_duration, 2),
+        "segment_count": len(plan.segments),
+        "seed": plan.seed,
+        "resolution": f"{width}x{height}",
+    }

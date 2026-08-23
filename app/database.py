@@ -1,19 +1,22 @@
 import os
-import json
 from datetime import datetime, timezone
-from sqlalchemy import create_engine, Column, String, Float, DateTime, Text, JSON
-from sqlalchemy.orm import declarative_base, sessionmaker, Session
+
+import sqlalchemy as sa
+from sqlalchemy import (JSON, BigInteger, Column, DateTime, Float, Integer,
+                        String, Text, create_engine)
+from sqlalchemy.orm import declarative_base, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-# Environment variable configuration for PostgreSQL
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:postgrespassword@localhost:5432/beatsync_db")
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "postgresql://postgres:postgrespassword@localhost:5432/beatsync_db",
+)
 
-# Fallback to SQLite for local standalone testing if PostgreSQL is not available
 if DATABASE_URL.startswith("sqlite"):
     engine = create_engine(
         DATABASE_URL,
         connect_args={"check_same_thread": False},
-        poolclass=StaticPool
+        poolclass=StaticPool,
     )
 else:
     engine = create_engine(DATABASE_URL, pool_pre_ping=True)
@@ -33,8 +36,11 @@ class MediaFileRecord(Base):
     original_filename = Column(String, nullable=False)
     stored_filename = Column(String, nullable=False)
     file_type = Column(String, nullable=False)  # 'audio' or 'video'
-    minio_bucket = Column(String, nullable=False)
-    minio_object_name = Column(String, nullable=False)
+    duration = Column(Float, nullable=True)
+    size_bytes = Column(BigInteger, nullable=True)
+    # Object storage is best-effort: records stay valid when MinIO is down.
+    minio_bucket = Column(String, nullable=True)
+    minio_object_name = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), default=utc_now)
 
 
@@ -42,14 +48,21 @@ class RenderTaskRecord(Base):
     __tablename__ = "render_tasks"
 
     task_id = Column(String, primary_key=True)
-    status = Column(String, nullable=False, default="processing")  # processing, completed, failed
+    status = Column(String, nullable=False, default="queued")
+    # queued | processing | completed | failed | canceled
     progress = Column(Float, default=0.0)
-    status_message = Column(Text, default="Initializing...")
+    status_message = Column(Text, default="Queued...")
+    kind = Column(String, default="final")  # 'final' or 'preview'
     audio_filename = Column(String, nullable=False)
     video_filenames = Column(JSON, nullable=False)
     beat_times = Column(JSON, nullable=False)
-    transition_type = Column(String, default="crossfade")
+    segment_clips = Column(JSON, nullable=True)
+    transition_type = Column(String, default="mixed")
     transition_duration = Column(Float, default=0.5)
+    aspect_ratio = Column(String, default="16:9")
+    color_filter = Column(String, default="none")
+    quality = Column(String, default="standard")
+    seed = Column(Integer, nullable=True)
     output_filename = Column(String, nullable=True)
     minio_bucket = Column(String, nullable=True)
     minio_object_name = Column(String, nullable=True)
@@ -58,20 +71,37 @@ class RenderTaskRecord(Base):
     finished_at = Column(DateTime(timezone=True), nullable=True)
 
 
+def _ensure_columns():
+    """Add columns that exist in the models but not yet in the database.
+
+    Minimal forward-only migration for additive schema changes; a full
+    migration tool (Alembic) should replace this if the schema evolves further.
+    """
+    inspector = sa.inspect(engine)
+    for table in (MediaFileRecord.__table__, RenderTaskRecord.__table__):
+        if not inspector.has_table(table.name):
+            continue
+        existing = {col["name"] for col in inspector.get_columns(table.name)}
+        with engine.begin() as conn:
+            for column in table.columns:
+                if column.name not in existing:
+                    col_type = column.type.compile(engine.dialect)
+                    conn.execute(sa.text(
+                        f"ALTER TABLE {table.name} ADD COLUMN {column.name} {col_type}"
+                    ))
+
+
 def init_db():
-    """Initialize database tables."""
+    """Create tables and apply additive column migrations (best-effort)."""
     try:
+        _ensure_columns()
         Base.metadata.create_all(bind=engine)
     except Exception as err:
-        print(f"Database initialization warning: {err}")
-
-
-# Auto-initialize database schema on module load
-init_db()
+        print(f"Database initialization warning (is PostgreSQL running?): {err}")
 
 
 def get_db():
-    """Dependency session generator."""
+    """FastAPI dependency: session per request."""
     db = SessionLocal()
     try:
         yield db
