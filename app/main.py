@@ -128,7 +128,8 @@ def _save_upload(upload: UploadFile, dest: Path) -> int:
 def _register_media(db: Session, original: str, stored: str, file_type: str,
                     bucket: Optional[str], minio_obj: Optional[str],
                     duration: Optional[float], size_bytes: Optional[int],
-                    user_id: Optional[str] = None) -> None:
+                    user_id: Optional[str] = None,
+                    source_video: Optional[str] = None) -> None:
     db.add(MediaFileRecord(
         id=uuid.uuid4().hex,
         user_id=user_id,
@@ -137,6 +138,7 @@ def _register_media(db: Session, original: str, stored: str, file_type: str,
         file_type=file_type,
         duration=duration,
         size_bytes=size_bytes,
+        source_video=source_video,
         minio_bucket=bucket if minio_obj else None,
         minio_object_name=minio_obj,
     ))
@@ -144,22 +146,29 @@ def _register_media(db: Session, original: str, stored: str, file_type: str,
 
 
 def _ingest_audio(db: Session, audio: UploadFile,
-                  user_id: Optional[str] = None) -> dict:
+                  user_id: Optional[str] = None) -> tuple:
+    """Store an audio upload. A video dropped in the audio slot is kept as a
+    B-roll clip too (returned as the companion), and the extracted audio
+    remembers it as its source so renders can keep that clip lip-synced.
+
+    Returns (audio_dict, companion_video_dict_or_None).
+    """
     ext = Path(audio.filename or "").suffix.lower() or ".mp3"
     if ext not in AUDIO_EXTS | VIDEO_EXTS:
         raise HTTPException(status_code=400,
                             detail=f"Unsupported audio format: {ext}")
 
+    companion = None
+    source_video = None
     if ext in VIDEO_EXTS:
-        # A video was dropped in the audio slot: extract its soundtrack.
-        temp_path = UPLOAD_DIR / f"temp_vid_{uuid.uuid4().hex[:8]}{ext}"
-        _save_upload(audio, temp_path)
+        # A video was dropped in the audio slot: keep it as a clip AND
+        # extract its soundtrack.
+        companion = _ingest_video(db, audio, user_id)
+        source_video = companion["filename"]
         audio_name = f"audio_ext_{uuid.uuid4().hex[:8]}.mp3"
         local_path = UPLOAD_DIR / audio_name
-        try:
-            result = extract_audio_from_video(str(temp_path), str(local_path))
-        finally:
-            temp_path.unlink(missing_ok=True)
+        result = extract_audio_from_video(
+            str(UPLOAD_DIR / source_video), str(local_path))
         original_name = f"Extracted Audio ({audio.filename})"
         duration = result["duration"]
     else:
@@ -175,9 +184,11 @@ def _ingest_audio(db: Session, audio: UploadFile,
     minio_obj = try_upload_to_minio(BUCKET_AUDIO, audio_name, str(local_path),
                                     "audio/mpeg")
     _register_media(db, original_name, audio_name, "audio", BUCKET_AUDIO,
-                    minio_obj, duration, local_path.stat().st_size, user_id)
-    return {"filename": audio_name, "original_name": original_name,
-            "duration": duration}
+                    minio_obj, duration, local_path.stat().st_size, user_id,
+                    source_video=source_video)
+    audio_dict = {"filename": audio_name, "original_name": original_name,
+                  "duration": duration, "source_video": source_video}
+    return audio_dict, companion
 
 
 def _ingest_video(db: Session, video: UploadFile,
@@ -210,9 +221,13 @@ def upload_files(
 ):
     """Upload audio and/or video files. Sync endpoint: runs in the threadpool."""
     user_id = user.id if user else None
-    saved_audio = (_ingest_audio(db, audio, user_id)
-                   if audio and audio.filename else None)
-    saved_videos = [_ingest_video(db, v, user_id) for v in videos if v.filename]
+    saved_audio = None
+    saved_videos = []
+    if audio and audio.filename:
+        saved_audio, companion = _ingest_audio(db, audio, user_id)
+        if companion:
+            saved_videos.append(companion)
+    saved_videos += [_ingest_video(db, v, user_id) for v in videos if v.filename]
     return {"status": "success", "audio": saved_audio, "videos": saved_videos}
 
 
@@ -242,11 +257,12 @@ def extract_audio_from_clip(video_filename: str = Form(...),
     original_name = f"Audio from {video_filename}"
     _register_media(db, original_name, audio_name, "audio", BUCKET_AUDIO,
                     minio_obj, result["duration"], local_audio_path.stat().st_size,
-                    user.id if user else None)
+                    user.id if user else None, source_video=video_filename)
     return {
         "status": "success",
         "audio": {"filename": audio_name, "original_name": original_name,
-                  "duration": result["duration"]},
+                  "duration": result["duration"],
+                  "source_video": video_filename},
     }
 
 
@@ -368,8 +384,19 @@ def start_render(req: RenderRequest, request: Request,
 
     payload = req.model_dump()
     payload["seed"] = seed
+    # Soundtrack provenance: if the audio was extracted from one of the clips
+    # in this render, the worker keeps that clip's cuts timeline-locked so
+    # speech, lips, and burned-in subtitles match the audio.
+    audio_rec = (db.query(MediaFileRecord)
+                 .filter(MediaFileRecord.stored_filename == req.audio_filename)
+                 .order_by(MediaFileRecord.created_at.desc()).first())
+    payload["sync_source"] = (
+        audio_rec.source_video
+        if audio_rec and audio_rec.source_video in req.video_filenames
+        else None)
     request.app.state.job_manager.submit(task_id, payload)
-    return {"status": "queued", "task_id": task_id, "seed": seed}
+    return {"status": "queued", "task_id": task_id, "seed": seed,
+            "sync_source": payload["sync_source"]}
 
 
 def _task_status_dict(task: RenderTaskRecord) -> dict:

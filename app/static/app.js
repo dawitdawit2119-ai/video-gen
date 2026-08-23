@@ -110,6 +110,12 @@ async function handleAudioFile(file) {
         const res = await fetch('/api/upload', { method: 'POST', body: formData });
         const data = await res.json();
         if (res.ok && data.audio) {
+            // A video dropped in the audio slot comes back as a clip too, and
+            // stays lip-synced to its own soundtrack in renders.
+            if (data.videos && data.videos.length) {
+                state.videos.push(...data.videos);
+                $('videosStatus').innerText = `✓ ${state.videos.length} clips loaded`;
+            }
             setActiveAudio(data.audio);
         } else {
             statusEl.innerText = data.detail || 'Upload failed.';
@@ -127,6 +133,7 @@ function setActiveAudio(audio) {
     const preview = $('audioPreview');
     preview.src = `/uploads/${audio.filename}`;
     preview.style.display = 'block';
+    renderClipsGrid();
     checkReadyToAnalyze();
 }
 
@@ -160,10 +167,15 @@ function renderClipsGrid() {
     state.videos.forEach((v, index) => {
         const chip = document.createElement('div');
         chip.className = 'clip-chip';
+        const isSyncMaster = state.audio && state.audio.source_video === v.filename;
+        const syncTag = isSyncMaster
+            ? '<span class="sync-tag" title="The soundtrack comes from this clip — its cuts stay lip-synced with the audio (speech and subtitles match)">SYNC</span>'
+            : '';
         chip.innerHTML = `
             <div class="clip-chip-left">
                 <span class="clip-num">${index + 1}</span>
                 <span class="clip-label">${escapeHtml(v.original_name)}</span>
+                ${syncTag}
             </div>
             <div class="clip-chip-actions">
                 <button class="icon-btn use-audio" title="Use this clip's audio track">${icon('music')}</button>

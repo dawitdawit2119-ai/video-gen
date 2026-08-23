@@ -73,6 +73,12 @@ def _execute_render(task_id: str, payload: Dict[str, Any]) -> None:
     output_filename = f"render_{task_id}.mp4"
     output_path = str(EXPORT_DIR / output_filename)
 
+    # If the soundtrack was extracted from one of the clips, lock that clip's
+    # cuts to the audio timeline so speech/subtitles stay in sync.
+    sync_name = payload.get("sync_source")
+    sync_index = (payload["video_filenames"].index(sync_name)
+                  if sync_name in payload["video_filenames"] else None)
+
     result = render_beat_synced_video(
         audio_path=audio_path,
         video_paths=video_paths,
@@ -89,6 +95,7 @@ def _execute_render(task_id: str, payload: Dict[str, Any]) -> None:
         beat_effect=payload.get("beat_effect", "none"),
         speed_ramp=payload.get("speed_ramp", False),
         smart_selection=payload.get("smart_selection", True),
+        sync_source_index=sync_index,
         progress_callback=update_progress,
     )
 

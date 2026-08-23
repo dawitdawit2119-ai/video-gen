@@ -294,6 +294,7 @@ def render_ffmpeg(
     beat_effect: str = "none",
     speed_ramp: bool = False,
     smart_selection: bool = True,
+    sync_source_index: Optional[int] = None,
     progress_callback: ProgressCallback = None,
 ) -> Dict[str, Any]:
     """Render the beat-synced montage with a single ffmpeg pass."""
@@ -301,12 +302,16 @@ def render_ffmpeg(
         progress_callback(3.0, "Probing media files...")
 
     source_infos = [probe_media(vp) for vp in video_paths]
-    usable = [(vp, info) for vp, info in zip(video_paths, source_infos)
+    usable = [(orig, vp, info) for orig, (vp, info)
+              in enumerate(zip(video_paths, source_infos))
               if info["has_video"] and info["duration"] > 0.1]
     if not usable:
         raise ValueError("Could not load any valid video clips.")
-    paths = [vp for vp, _ in usable]
-    durations = [info["duration"] for _, info in usable]
+    paths = [vp for _, vp, _ in usable]
+    durations = [info["duration"] for _, _, info in usable]
+    # Filtering can shift indices; remap the sync (master) source to survive it.
+    sync_source = next((pos for pos, (orig, _, _) in enumerate(usable)
+                        if orig == sync_source_index), None)
 
     audio_info = probe_media(audio_path)
     if not audio_info["has_audio"]:
@@ -328,14 +333,16 @@ def render_ffmpeg(
         segment_clips=segment_clips,
         source_windows=source_windows,
         speed_ramp=speed_ramp,
+        sync_source=sync_source,
     )
     # Never render past the end of the audio track.
     if audio_info["duration"] > 0:
         plan.total_duration = min(plan.total_duration, audio_info["duration"])
 
     quality_cfg = QUALITY_PRESETS.get(quality, QUALITY_PRESETS["standard"])
-    first_dims = (usable[0][1]["width"], usable[0][1]["height"])
-    width, height = target_size(aspect_ratio, quality, first_dims)
+    first_info = usable[0][2]
+    width, height = target_size(aspect_ratio, quality,
+                                (first_info["width"], first_info["height"]))
 
     if progress_callback:
         progress_callback(8.0, f"Planning {len(plan.segments)} beat-synced cuts...")

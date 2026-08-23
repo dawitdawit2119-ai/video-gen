@@ -40,6 +40,7 @@ def render_beat_synced_video(
     beat_effect: str = "none",
     speed_ramp: bool = False,
     smart_selection: bool = True,
+    sync_source_index: Optional[int] = None,
     progress_callback: ProgressCallback = None,
 ) -> Dict[str, Any]:
     """Render a beat-synced montage, preferring the ffmpeg engine.
@@ -67,6 +68,7 @@ def render_beat_synced_video(
         beat_effect=beat_effect,
         speed_ramp=speed_ramp,
         smart_selection=smart_selection,
+        sync_source_index=sync_source_index,
         progress_callback=progress_callback,
     )
 
@@ -154,7 +156,8 @@ def _render_moviepy(
     audio_path, video_paths, beat_times, output_path,
     transition_type, transition_duration, aspect_ratio, color_filter,
     randomize_clips, quality, seed, segment_clips,
-    beat_effect, speed_ramp, smart_selection, progress_callback,
+    beat_effect, speed_ramp, smart_selection, sync_source_index,
+    progress_callback,
 ) -> Dict[str, Any]:
     from moviepy import (AudioFileClip, CompositeVideoClip, VideoFileClip,
                          afx, concatenate_videoclips, vfx)
@@ -172,6 +175,7 @@ def _render_moviepy(
 
     sources: List[VideoFileClip] = []
     loaded_windows = []
+    sync_source = None
     quality_cfg = QUALITY_PRESETS.get(quality, QUALITY_PRESETS["standard"])
     width = height = None
     for idx, vp in enumerate(video_paths):
@@ -182,6 +186,8 @@ def _render_moviepy(
             clip = _crop_to_canvas(clip, width, height)
             if color_filter != "none":
                 clip = clip.image_transform(_color_filter_frame(color_filter))
+            if idx == sync_source_index:
+                sync_source = len(sources)  # remap past any failed loads
             sources.append(clip)
             loaded_windows.append(
                 source_windows[idx] if source_windows else [])
@@ -204,6 +210,7 @@ def _render_moviepy(
             segment_clips=segment_clips,
             source_windows=loaded_windows if any(loaded_windows) else None,
             speed_ramp=False,
+            sync_source=sync_source,
         )
         td = plan.transition_duration
 

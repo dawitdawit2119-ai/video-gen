@@ -59,6 +59,9 @@ class MediaFileRecord(Base):
     file_type = Column(String, nullable=False)  # 'audio' or 'video'
     duration = Column(Float, nullable=True)
     size_bytes = Column(BigInteger, nullable=True)
+    # For extracted audio: the stored filename of the video it came from,
+    # enabling timeline-locked (lip-synced) cuts of that video at render time.
+    source_video = Column(String, nullable=True)
     # Object storage is best-effort: records stay valid when MinIO is down.
     minio_bucket = Column(String, nullable=True)
     minio_object_name = Column(String, nullable=True)

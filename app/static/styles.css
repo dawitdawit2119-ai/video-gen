@@ -538,6 +538,20 @@ audio#audioPreview {
     flex-shrink: 0;
 }
 
+.sync-tag {
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--cyan);
+    background: rgba(34, 211, 238, 0.1);
+    border: 1px solid rgba(34, 211, 238, 0.35);
+    border-radius: 5px;
+    padding: 1px 6px;
+    cursor: help;
+}
+
 /* ==========================================================================
    Step 2 — controls
    ========================================================================== */

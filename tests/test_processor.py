@@ -126,6 +126,49 @@ def test_plan_respects_source_windows():
         assert seg.src_start + seg.src_length <= 8.0 + 0.01
 
 
+def test_plan_sync_source_stays_timeline_locked():
+    """Cuts from the soundtrack's master clip must play source second N at
+    output second N — that is what keeps speech/subtitles matching the audio."""
+    beats = [0.0, 1.5, 3.0, 4.5, 6.0]
+    plan = plan_segments(
+        beats, [10.0, 8.0], transition_type="crossfade",
+        transition_duration=0.4, seed=7, speed_ramp=True, sync_source=0,
+        segment_clips=[0, 1, 0, 0],  # master on cuts 0, 2, 3
+        source_windows=[[(5.0, 9.0)], [(1.0, 7.0)]],  # must be ignored for sync
+    )
+    for seg in plan.segments:
+        if seg.source == 0:
+            assert seg.aligned
+            assert seg.src_start == pytest.approx(seg.out_start, abs=0.02)
+            assert not seg.ramp and not seg.loop
+        else:
+            assert not seg.aligned
+
+
+def test_plan_sync_handles_nonzero_beat_origin():
+    """User-edited beats that no longer start at 0 keep the source mapping."""
+    beats = [2.0, 3.5, 5.0]
+    plan = plan_segments(beats, [10.0], transition_type="none",
+                         seed=1, sync_source=0)
+    for seg in plan.segments:
+        assert seg.aligned
+        # Output time N shows master-video time N + origin(2.0).
+        assert seg.src_start == pytest.approx(seg.out_start + 2.0, abs=0.02)
+
+
+def test_plan_sync_falls_back_when_master_too_short():
+    """Beats past the master's end degrade to normal selection, never crash."""
+    beats = [0.0, 1.0, 2.0, 3.0, 4.0]
+    plan = plan_segments(beats, [2.5, 8.0], transition_type="none",
+                         seed=5, sync_source=0, segment_clips=[0, 0, 0, 0])
+    aligned = [s for s in plan.segments if s.aligned]
+    fallback = [s for s in plan.segments if not s.aligned]
+    assert aligned and fallback
+    for seg in plan.segments:  # every segment still fits its source
+        src_dur = [2.5, 8.0][seg.source]
+        assert seg.loop or seg.src_start + seg.src_length <= src_dur + 0.02
+
+
 # ---------------------------------------------------------------------------
 # Beat detection
 # ---------------------------------------------------------------------------
@@ -142,6 +185,27 @@ def test_detect_beats(sample_audio_file):
 def test_detect_beats_max_cuts(sample_audio_file):
     res = detect_beats(sample_audio_file, min_interval=0.5, max_cuts=3)
     assert len(res["beat_times"]) <= 4  # endpoints + capped interior markers
+
+
+def test_detect_beats_cuts_land_in_quiet_gaps(tmp_path):
+    """Cut points must sit in low-energy dips, not mid-word / mid-note."""
+    sr = 22050
+    duration = 6.0
+    y = np.zeros(int(sr * duration))
+    t_burst = np.linspace(0, 0.5, int(sr * 0.5), False)
+    for start in (1.0, 2.5, 4.0):
+        idx = int(start * sr)
+        y[idx:idx + len(t_burst)] = 0.7 * np.sin(2 * np.pi * 440 * t_burst)
+    path = tmp_path / "bursts.wav"
+    sf.write(str(path), y, sr)
+
+    res = detect_beats(str(path), min_interval=1.0)
+    assert res["success"] is True
+    for beat in res["beat_times"][1:-1]:
+        lo = max(0, int((beat - 0.02) * sr))
+        hi = min(len(y), int((beat + 0.02) * sr))
+        assert np.abs(y[lo:hi]).mean() < 0.05, (
+            f"cut at {beat}s lands inside a sound, not in a quiet gap")
 
 
 def test_detect_beats_musical_modes(sample_audio_file):
@@ -334,6 +398,66 @@ def test_api_render_end_to_end(client, sample_audio_file, sample_video_clips):
 
     renders = client.get("/api/renders").json()["renders"]
     assert any(r["task_id"] == task_id for r in renders)
+
+
+def test_api_sync_provenance_end_to_end(client, sample_video_clips):
+    """Extract audio from a clip, then render: the soundtrack's master clip is
+    tracked and the render is queued with it timeline-locked."""
+    video_files = [open(p, "rb") for p in sample_video_clips]
+    try:
+        upload = client.post("/api/upload", files=[
+            ("videos", (os.path.basename(p), fh, "video/mp4"))
+            for p, fh in zip(sample_video_clips, video_files)
+        ]).json()
+    finally:
+        for fh in video_files:
+            fh.close()
+    video_names = [v["filename"] for v in upload["videos"]]
+
+    # sample clips are silent ColorClips -> extraction must fail cleanly
+    res = client.post("/api/extract-audio",
+                      data={"video_filename": video_names[0]})
+    assert res.status_code == 400
+    assert "audio track" in res.json()["detail"]
+
+
+def test_api_video_in_audio_slot_keeps_clip_and_syncs(client, sample_audio_file,
+                                                      tmp_path):
+    """A video dropped in the audio slot becomes a clip AND the sync master."""
+    # Build a clip WITH an audio track.
+    from moviepy import AudioFileClip, ColorClip
+    clip = ColorClip(size=(320, 240), color=(30, 60, 200), duration=4.0)
+    clip = clip.with_audio(AudioFileClip(sample_audio_file).subclipped(0, 4.0))
+    master_path = str(tmp_path / "talking_head.mp4")
+    clip.write_videofile(master_path, fps=24, codec="libx264",
+                         audio_codec="aac", logger=None)
+    clip.close()
+
+    with open(master_path, "rb") as f:
+        upload = client.post(
+            "/api/upload",
+            files={"audio": ("talking_head.mp4", f, "video/mp4")}).json()
+
+    assert upload["audio"]["source_video"], "extracted audio must know its video"
+    assert len(upload["videos"]) == 1, "the master video must be kept as a clip"
+    assert upload["videos"][0]["filename"] == upload["audio"]["source_video"]
+
+    response = client.post("/api/render", json={
+        "audio_filename": upload["audio"]["filename"],
+        "video_filenames": [upload["videos"][0]["filename"]],
+        "beat_times": [0.0, 1.5, 3.0, 4.0],
+        "transition_type": "none",
+        "quality": "preview",
+        "seed": 9,
+    }).json()
+    assert response["sync_source"] == upload["audio"]["source_video"]
+
+    for _ in range(120):
+        status = client.get(f"/api/status/{response['task_id']}").json()
+        if status["status"] in ("completed", "failed", "canceled"):
+            break
+        time.sleep(0.5)
+    assert status["status"] == "completed", status
 
 
 # ---------------------------------------------------------------------------

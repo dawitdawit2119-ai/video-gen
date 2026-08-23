@@ -64,6 +64,7 @@ def _detect_with_librosa(audio_path: str, min_interval: float,
         for f, t in zip(all_frames, times)
     ]
 
+    candidates_pool = candidates
     if mode == "every_beat" and bpm > 0:
         min_interval = max(0.2, (60.0 / bpm) * 0.9)
     elif mode == "every_bar" and bpm > 0:
@@ -73,15 +74,49 @@ def _detect_with_librosa(audio_path: str, min_interval: float,
         strengths = sorted(s for _, s in candidates)
         if strengths:
             threshold = strengths[int(len(strengths) * 0.75)]
-            candidates_pool = [c for c in candidates if c[1] >= threshold]
-        else:
-            candidates_pool = candidates
+            candidates_pool = [c for c in candidates if c[1] >= threshold] or candidates
         min_interval = max(1.0, min_interval)
-        selected = _select_beats(candidates_pool, duration, min_interval, max_cuts)
-        return _result(bpm, duration, selected, candidates)
 
-    selected = _select_beats(candidates, duration, min_interval, max_cuts)
+    selected = _select_beats(candidates_pool, duration, min_interval, max_cuts)
+    selected = _snap_to_quiet_points(selected, y, sr)
     return _result(bpm, duration, selected, candidates)
+
+
+def _snap_to_quiet_points(beats: List[float], y, sr,
+                          window: float = 0.12) -> List[float]:
+    """Nudge each interior cut to the lowest-energy moment nearby.
+
+    Beats detected on onsets sit right where a sound STARTS; cutting a few
+    frames earlier — in the dip before the hit — keeps spoken words and
+    musical notes intact across the cut. A snap is only taken when it
+    preserves ordering and a minimum gap; otherwise the original time stays.
+    """
+    if len(beats) < 3:
+        return beats
+
+    import librosa
+    import numpy as np
+
+    hop = 512
+    rms = librosa.feature.rms(y=y, hop_length=hop)[0]
+    frame_times = librosa.frames_to_time(np.arange(len(rms)), sr=sr, hop_length=hop)
+
+    min_gap = 0.15
+    snapped = [beats[0]]
+    for original in beats[1:-1]:
+        candidate = original
+        lo = int(np.searchsorted(frame_times, original - window))
+        hi = int(np.searchsorted(frame_times, original + window))
+        if hi > lo:
+            quietest = float(frame_times[lo + int(np.argmin(rms[lo:hi]))])
+            if quietest - snapped[-1] >= min_gap and quietest < beats[-1] - min_gap:
+                candidate = round(quietest, 2)
+        if candidate - snapped[-1] < min_gap:
+            candidate = original  # snap collided with the previous cut
+        if candidate - snapped[-1] >= 0.05:
+            snapped.append(candidate)
+    snapped.append(beats[-1])
+    return snapped
 
 
 def _result(bpm: float, duration: float, selected: List[float],

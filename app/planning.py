@@ -80,6 +80,7 @@ class Segment:
     loop: bool = False  # source is shorter than needed and must loop
     ramp: bool = False  # opening plays at 2x (speed ramp into the cut)
     src_length: float = 0.0  # source media consumed (== length unless ramped)
+    aligned: bool = False  # timeline-locked to the soundtrack's master video
 
 
 @dataclass
@@ -133,16 +134,26 @@ def plan_segments(
     segment_clips: Optional[Sequence[Optional[int]]] = None,
     source_windows: Optional[Sequence[Sequence[Tuple[float, float]]]] = None,
     speed_ramp: bool = False,
+    sync_source: Optional[int] = None,
 ) -> RenderPlan:
     """Build a deterministic cut plan mapping beat intervals to source sub-clips.
 
     ``source_windows`` (per-source lists of good (start, end) intervals from
     scene analysis) steers segment starts away from shot boundaries and black
     frames. ``speed_ramp`` marks a share of segments to open at 2x speed.
+
+    ``sync_source`` names the source the soundtrack was extracted from (the
+    "master" video). Segments cut from it are timeline-locked: source second N
+    plays at output second N, so speech, lip movement, and burned-in subtitles
+    stay perfectly in sync with the audio. Aligned segments never ramp, loop,
+    or move to scene-analysis windows — any of those would break the sync.
     """
     if not source_durations:
         raise ValueError("At least one video clip must be provided.")
 
+    # Beats are zero-based for the output timeline; the origin maps output
+    # time back to soundtrack (and therefore master-video) time.
+    beat_origin = min(float(b) for b in beat_times)
     beats = normalize_beats(beat_times)
     durations = [beats[i + 1] - beats[i] for i in range(len(beats) - 1)]
     n_sources = len(source_durations)
@@ -184,11 +195,26 @@ def plan_segments(
             ramp = False
             src_length = length
 
-        windows = source_windows[source] if (
-            source_windows and source < len(source_windows)) else None
-        src_start = None
+        # Timeline-locked cut from the soundtrack's master video: play the
+        # exact source range that the audio covers at this position.
+        out_start = beats[i] - pre
+        aligned = False
+        if sync_source is not None and source == sync_source:
+            sync_start = beat_origin + out_start
+            overshoot = sync_start + length - src_dur
+            if 0 < overshoot <= 0.1:
+                sync_start -= overshoot  # float/encode drift, imperceptible
+            if 0.0 <= sync_start and sync_start + length <= src_dur + 0.01:
+                aligned = True
+                ramp = False
+                src_length = length
+
+        windows = None if aligned else (
+            source_windows[source]
+            if source_windows and source < len(source_windows) else None)
+        src_start = sync_start if aligned else None
         loop = False
-        if windows:
+        if not aligned and windows:
             src_start = _pick_start_in_windows(rng, windows, src_length)
         if src_start is None:
             if src_dur > src_length + 0.01:
@@ -213,12 +239,13 @@ def plan_segments(
             source=source,
             src_start=round(src_start, 3),
             length=round(length, 3),
-            out_start=round(beats[i] - pre, 3),
+            out_start=round(out_start, 3),
             duration=round(dur, 3),
             transition=transition,
             loop=loop,
             ramp=ramp,
             src_length=round(src_length, 3),
+            aligned=aligned,
         ))
 
     return RenderPlan(
