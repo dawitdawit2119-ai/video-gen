@@ -33,7 +33,7 @@
         <div class="topbar-inner">
             <div class="brand">
                 <div class="brand-mark">
-                    <svg class="icon"><use href="#i-activity"/></svg>
+                    <svg class="icon" viewBox="0 0 24 24"><use href="#i-activity"/></svg>
                 </div>
                 <div>
                     <div class="brand-name">BeatSync <span>Studio</span></div>
@@ -60,24 +60,24 @@
 
                 <div class="dropzone-grid">
                     <div class="dropzone" id="audioDropZone">
-                        <div class="dz-icon"><svg class="icon"><use href="#i-music"/></svg></div>
+                        <div class="dz-icon"><svg class="icon" viewBox="0 0 24 24"><use href="#i-music"/></svg></div>
                         <div class="dz-title">Audio track</div>
                         <div class="dz-hint">Drop MP3, WAV — or a video file</div>
                         <input type="file" id="audioFileInput" accept="audio/*,video/*" hidden>
                         <button class="btn btn-soft btn-sm" onclick="document.getElementById('audioFileInput').click()">
-                            <svg class="icon"><use href="#i-upload"/></svg> Browse
+                            <svg class="icon" viewBox="0 0 24 24"><use href="#i-upload"/></svg> Browse
                         </button>
                         <div id="audioStatus" class="status-msg">No audio loaded</div>
                         <audio id="audioPreview" controls style="display: none;"></audio>
                     </div>
 
                     <div class="dropzone" id="videosDropZone">
-                        <div class="dz-icon"><svg class="icon"><use href="#i-film"/></svg></div>
+                        <div class="dz-icon"><svg class="icon" viewBox="0 0 24 24"><use href="#i-film"/></svg></div>
                         <div class="dz-title">B-roll clips</div>
                         <div class="dz-hint">Drop MP4, MOV — multiple files</div>
                         <input type="file" id="videosFileInput" accept="video/*" multiple hidden>
                         <button class="btn btn-soft btn-sm" onclick="document.getElementById('videosFileInput').click()">
-                            <svg class="icon"><use href="#i-upload"/></svg> Browse
+                            <svg class="icon" viewBox="0 0 24 24"><use href="#i-upload"/></svg> Browse
                         </button>
                         <div id="videosStatus" class="status-msg">0 clips loaded</div>
                     </div>
@@ -163,7 +163,7 @@
 
                 <div class="action-row">
                     <button id="analyzeBtn" class="btn btn-primary" onclick="analyzeAudioBeats()" disabled>
-                        <svg class="icon"><use href="#i-search"/></svg> Detect beats
+                        <svg class="icon" viewBox="0 0 24 24"><use href="#i-search"/></svg> Detect beats
                     </button>
                 </div>
 
@@ -174,7 +174,7 @@
                         <div class="stat"><span class="stat-label">Cuts</span><span class="stat-value" id="cutsCount">--</span></div>
                         <div class="spacer"></div>
                         <button id="resetBeatsBtn" class="btn btn-ghost btn-sm" onclick="resetBeatsToDetected()" title="Restore the automatically detected beats">
-                            <svg class="icon"><use href="#i-undo"/></svg> Reset
+                            <svg class="icon" viewBox="0 0 24 24"><use href="#i-undo"/></svg> Reset
                         </button>
                     </div>
 
@@ -215,7 +215,7 @@
                         <div class="seed-row">
                             <input type="number" id="seedInput" class="seed-input" min="0" placeholder="Random">
                             <button class="btn btn-ghost" onclick="rollSeed()" title="New random shuffle">
-                                <svg class="icon"><use href="#i-refresh"/></svg>
+                                <svg class="icon" viewBox="0 0 24 24"><use href="#i-refresh"/></svg>
                             </button>
                         </div>
                     </div>
@@ -223,10 +223,10 @@
 
                 <div class="render-actions">
                     <button id="previewRenderBtn" class="btn btn-soft btn-lg" onclick="startRender('preview')" disabled>
-                        <svg class="icon"><use href="#i-zap"/></svg> Quick preview
+                        <svg class="icon" viewBox="0 0 24 24"><use href="#i-zap"/></svg> Quick preview
                     </button>
                     <button id="renderBtn" class="btn btn-primary btn-lg" onclick="startRender('final')" disabled>
-                        <svg class="icon"><use href="#i-sparkles"/></svg> Generate final video
+                        <svg class="icon" viewBox="0 0 24 24"><use href="#i-sparkles"/></svg> Generate final video
                     </button>
                 </div>
             </section>
@@ -236,10 +236,10 @@
         <aside class="rail-col">
             <!-- Output monitor -->
             <section class="card">
-                <div class="rail-title"><svg class="icon"><use href="#i-monitor"/></svg> Output monitor</div>
+                <div class="rail-title"><svg class="icon" viewBox="0 0 24 24"><use href="#i-monitor"/></svg> Output monitor</div>
 
                 <div id="outputEmpty" class="output-empty">
-                    <svg class="icon"><use href="#i-play"/></svg>
+                    <svg class="icon" viewBox="0 0 24 24"><use href="#i-play"/></svg>
                     <p>Your rendered video will appear here. Upload media and detect beats to get started.</p>
                 </div>
 
@@ -249,7 +249,7 @@
                         <div class="progress-head-right">
                             <span id="progressPct" class="pct">0%</span>
                             <button id="cancelBtn" class="btn btn-ghost btn-sm" onclick="cancelRender()">
-                                <svg class="icon"><use href="#i-x"/></svg> Cancel
+                                <svg class="icon" viewBox="0 0 24 24"><use href="#i-x"/></svg> Cancel
                             </button>
                         </div>
                     </div>
@@ -265,14 +265,14 @@
                     </div>
                     <div class="result-meta" id="resultMeta"></div>
                     <a id="downloadBtn" href="#" class="btn btn-success btn-block" download>
-                        <svg class="icon"><use href="#i-download"/></svg> Download MP4
+                        <svg class="icon" viewBox="0 0 24 24"><use href="#i-download"/></svg> Download MP4
                     </a>
                 </div>
             </section>
 
             <!-- History -->
             <section class="card">
-                <div class="rail-title"><svg class="icon"><use href="#i-clock"/></svg> Render history</div>
+                <div class="rail-title"><svg class="icon" viewBox="0 0 24 24"><use href="#i-clock"/></svg> Render history</div>
                 <div id="galleryEmpty" class="empty-note">No renders yet — your finished videos will be listed here.</div>
                 <div id="galleryGrid" class="history-list"></div>
             </section>

@@ -21,7 +21,8 @@ const SNAP_WINDOW = 0.08;   // seconds; marker drag snaps to onsets within this
 const MIN_GAP = 0.15;       // minimum spacing between cut markers
 
 const $ = (id) => document.getElementById(id);
-const icon = (name) => `<svg class="icon"><use href="#i-${name}"/></svg>`;
+const icon = (name) =>
+    `<svg class="icon" viewBox="0 0 24 24"><use href="#i-${name}"/></svg>`;
 
 // Init ----------------------------------------------------------------------
 document.addEventListener('DOMContentLoaded', () => {
