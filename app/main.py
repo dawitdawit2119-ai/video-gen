@@ -219,8 +219,18 @@ def _ingest_video(db: Session, video: UploadFile,
     orig_clean = sanitize_upload_filename(video.filename)
     _register_media(db, orig_clean, video_name, "video", BUCKET_VIDEOS,
                     minio_obj, duration, local_path.stat().st_size, user_id)
+
+    # Generate 320px thumbnail image
+    thumb_name = f"{video_name}.jpg"
+    thumb_path = UPLOAD_DIR / thumb_name
+    thumb_url = None
+    from app.video_processor import generate_thumbnail
+    if generate_thumbnail(str(local_path), str(thumb_path)):
+        try_upload_to_minio(BUCKET_VIDEOS, thumb_name, str(thumb_path), "image/jpeg")
+        thumb_url = f"/uploads/{thumb_name}"
+
     return {"filename": video_name, "original_name": orig_clean,
-            "duration": duration}
+            "duration": duration, "thumbnail": thumb_url}
 
 
 @app.post("/api/upload")

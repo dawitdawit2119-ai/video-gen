@@ -492,8 +492,60 @@ audio#audioPreview {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    transition: border-color 0.15s ease;
+    gap: 10px;
+    transition: all 0.2s ease;
+    cursor: grab;
+    user-select: none;
+}
+
+.clip-chip:active {
+    cursor: grabbing;
+}
+
+.clip-chip.dragging {
+    opacity: 0.4;
+    border-style: dashed;
+    border-color: var(--accent);
+}
+
+.clip-chip.drag-target {
+    border-color: var(--accent);
+    box-shadow: 0 0 10px rgba(124, 108, 255, 0.4);
+    transform: scale(1.02);
+}
+
+.clip-drag-handle {
+    cursor: grab;
+    color: var(--text-3);
+    font-size: 14px;
+    letter-spacing: -2px;
+    flex-shrink: 0;
+}
+
+.clip-thumb-container {
+    width: 48px;
+    height: 34px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #111420;
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.clip-thumb {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.clip-thumb-fallback {
+    color: var(--text-3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .clip-chip:hover {

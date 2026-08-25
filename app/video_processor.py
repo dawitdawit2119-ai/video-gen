@@ -14,9 +14,28 @@ from app import ffmpeg_engine
 from app.analysis import detect_beats  # re-exported for API compatibility
 from app.planning import QUALITY_PRESETS, plan_segments, target_size
 
-__all__ = ["detect_beats", "extract_audio_from_video", "render_beat_synced_video"]
+__all__ = ["detect_beats", "extract_audio_from_video", "render_beat_synced_video", "generate_thumbnail"]
 
 ProgressCallback = Optional[Callable[[float, str], None]]
+
+
+def generate_thumbnail(video_path: str, thumb_path: str) -> bool:
+    """Generate a 320px JPEG thumbnail frame from a video file."""
+    try:
+        import subprocess
+        from app.ffmpeg_engine import ffmpeg_exe
+        cmd = [
+            ffmpeg_exe(), "-y", "-ss", "1.0", "-i", video_path,
+            "-vframes", "1", "-vf", "scale=320:-2", "-q:v", "4", thumb_path
+        ]
+        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if res.returncode == 0 and os.path.exists(thumb_path) and os.path.getsize(thumb_path) > 0:
+            return True
+        cmd[3] = "0.0"
+        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return res.returncode == 0 and os.path.exists(thumb_path)
+    except Exception:
+        return False
 
 
 def extract_audio_from_video(video_path: str, output_audio_path: str) -> Dict[str, Any]:

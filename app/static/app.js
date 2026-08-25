@@ -175,11 +175,24 @@ function renderClipsGrid() {
     state.videos.forEach((v, index) => {
         const chip = document.createElement('div');
         chip.className = 'clip-chip';
+        chip.setAttribute('draggable', 'true');
+        chip.dataset.index = index;
+
         const isSyncMaster = state.audio && state.audio.source_video === v.filename;
         const syncTag = isSyncMaster
-            ? '<span class="sync-tag" title="The soundtrack comes from this clip — its cuts stay lip-synced with the audio (speech and subtitles match)">SYNC</span>'
+            ? '<span class="sync-tag" title="The soundtrack comes from this clip — its cuts stay lip-synced with the audio">SYNC</span>'
             : '';
+
+        const thumbSrc = v.thumbnail || `/uploads/${v.filename}.jpg`;
+        const thumbHtml = `
+            <div class="clip-thumb-container">
+                <img src="${thumbSrc}" class="clip-thumb" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" alt="Thumbnail">
+                <div class="clip-thumb-fallback" style="display:none;">${icon('film')}</div>
+            </div>`;
+
         chip.innerHTML = `
+            <div class="clip-drag-handle" title="Drag to reorder clip">⋮⋮</div>
+            ${thumbHtml}
             <div class="clip-chip-left">
                 <span class="clip-num">#${index + 1}</span>
                 <span class="clip-label">${escapeHtml(v.original_name)}</span>
@@ -191,14 +204,48 @@ function renderClipsGrid() {
                 <button class="icon-btn use-audio" title="Use soundtrack from this video">${icon('music')}</button>
                 <button class="icon-btn danger remove-btn" title="Remove clip">${icon('x')}</button>
             </div>`;
-        chip.querySelector('.move-up')
-            ?.addEventListener('click', () => moveVideoClip(index, -1));
-        chip.querySelector('.move-down')
-            ?.addEventListener('click', () => moveVideoClip(index, 1));
-        chip.querySelector('.use-audio')
-            .addEventListener('click', () => extractAudioFromClip(v.filename));
-        chip.querySelector('.remove-btn')
-            .addEventListener('click', () => removeVideoClip(index));
+
+        // HTML5 Drag & Drop event handlers
+        chip.addEventListener('dragstart', (e) => {
+            state.draggedClipIndex = index;
+            chip.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', index);
+        });
+
+        chip.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            chip.classList.add('drag-target');
+        });
+
+        chip.addEventListener('dragleave', () => {
+            chip.classList.remove('drag-target');
+        });
+
+        chip.addEventListener('drop', (e) => {
+            e.preventDefault();
+            chip.classList.remove('drag-target');
+            const fromIndex = state.draggedClipIndex;
+            const toIndex = index;
+            if (fromIndex !== undefined && fromIndex !== null && fromIndex !== toIndex) {
+                const item = state.videos.splice(fromIndex, 1)[0];
+                state.videos.splice(toIndex, 0, item);
+                renderClipsGrid();
+                renderTimeline();
+            }
+        });
+
+        chip.addEventListener('dragend', () => {
+            chip.classList.remove('dragging');
+            document.querySelectorAll('.clip-chip').forEach(c => c.classList.remove('drag-target'));
+        });
+
+        chip.querySelector('.move-up')?.addEventListener('click', () => moveVideoClip(index, -1));
+        chip.querySelector('.move-down')?.addEventListener('click', () => moveVideoClip(index, 1));
+        chip.querySelector('.use-audio').addEventListener('click', () => extractAudioFromClip(v.filename));
+        chip.querySelector('.remove-btn').addEventListener('click', () => removeVideoClip(index));
+
         grid.appendChild(chip);
     });
     $('uploadedClipsList').style.display = state.videos.length ? 'block' : 'none';
