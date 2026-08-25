@@ -246,23 +246,37 @@ def plan_segments(
                 source = requested
 
         if source is None:
+            prev_source = segments[-1].source if segments else None
             if sync_source is not None and n_sources > 1:
-                roll_master = rng.random()
-                if i == 0 or roll_master < master_weight:
+                # Prevent back-to-back master-to-master jump cuts
+                if prev_source == sync_source:
+                    roll_master = 1.0
+                elif i == 0:
+                    roll_master = 0.0
+                else:
+                    roll_master = rng.random()
+
+                if roll_master < master_weight:
                     source = sync_source
                 else:
-                    available = [b for b in broll_sources if b not in used_broll_set]
+                    clean_broll = [b for b in broll_sources if b != prev_source and (not source_windows or (b < len(source_windows) and source_windows[b]))]
+                    pool_broll = clean_broll if clean_broll else [b for b in broll_sources if b != prev_source] or broll_sources
+
+                    available = [b for b in pool_broll if b not in used_broll_set]
                     if not available:
                         used_broll_set.clear()
-                        available = list(broll_sources)
+                        available = list(pool_broll)
                     source = rng.choice(available) if randomize_clips else available[i % len(available)]
                     if unique_broll:
                         used_broll_set.add(source)
             else:
-                available = [b for b in broll_sources if b not in used_broll_set]
+                clean_broll = [b for b in broll_sources if b != prev_source and (not source_windows or (b < len(source_windows) and source_windows[b]))]
+                pool_broll = clean_broll if clean_broll else [b for b in broll_sources if b != prev_source] or broll_sources
+
+                available = [b for b in pool_broll if b not in used_broll_set]
                 if not available:
                     used_broll_set.clear()
-                    available = list(broll_sources)
+                    available = list(pool_broll)
                 source = rng.choice(available) if randomize_clips else available[i % len(available)]
                 if unique_broll:
                     used_broll_set.add(source)

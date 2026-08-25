@@ -94,7 +94,7 @@
                         <div class="dz-icon"><svg class="icon" viewBox="0 0 24 24"><use href="#i-music"/></svg></div>
                         <div class="dz-title">Audio track</div>
                         <div class="dz-hint">Drop MP3, WAV — or a video file</div>
-                        <input type="file" id="audioFileInput" accept="audio/*,video/*" hidden>
+                        <input type="file" id="audioFileInput" accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.wma,.opus,.aiff,.aif,.mp4,.mov,.avi,.webm,.mkv,.m4v,.ts,.flv,.3gp,.wmv" hidden>
                         <button class="btn btn-soft btn-sm" onclick="document.getElementById('audioFileInput').click()">
                             <svg class="icon" viewBox="0 0 24 24"><use href="#i-upload"/></svg> Browse
                         </button>
@@ -105,8 +105,8 @@
                     <div class="dropzone" id="videosDropZone">
                         <div class="dz-icon"><svg class="icon" viewBox="0 0 24 24"><use href="#i-film"/></svg></div>
                         <div class="dz-title">B-roll clips</div>
-                        <div class="dz-hint">Drop MP4, MOV — multiple files</div>
-                        <input type="file" id="videosFileInput" accept="video/*" multiple hidden>
+                        <div class="dz-hint">Drop MP4, MOV, MKV, AVI — multiple files</div>
+                        <input type="file" id="videosFileInput" accept="video/*,.mp4,.mov,.avi,.webm,.mkv,.m4v,.ts,.flv,.3gp,.wmv,.mts,.m2ts,.ogv,.mpg,.mpeg" multiple hidden>
                         <button class="btn btn-soft btn-sm" onclick="document.getElementById('videosFileInput').click()">
                             <svg class="icon" viewBox="0 0 24 24"><use href="#i-upload"/></svg> Browse
                         </button>
