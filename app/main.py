@@ -43,16 +43,26 @@ VIDEO_EXTS = {".mp4", ".mov", ".avi", ".webm", ".mkv", ".m4v"}
 _SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$")
 
 
-def _check_name(filename: str) -> str:
-    """Reject path traversal and unexpected characters in client-sent names."""
+def sanitize_upload_filename(filename: str) -> str:
+    """Sanitize original file names from client uploads (spaces, parens, special symbols)."""
     name = Path(filename).name
-    if name != filename or not _SAFE_NAME_RE.match(name) or ".." in name:
+    cleaned = re.sub(r"[\x00/\\\\]", "", name)
+    cleaned = re.sub(r"[^A-Za-z0-9._-]", "_", cleaned)
+    if not cleaned or cleaned.startswith("."):
+        cleaned = "file_" + cleaned
+    return cleaned[:150]
+
+
+def _check_name(filename: str) -> str:
+    """Reject path traversal or unsafe characters in Pydantic request models."""
+    name = Path(filename).name
+    if name != filename or ".." in filename or "\\" in filename or "/" in filename or not _SAFE_NAME_RE.match(name):
         raise ValueError("Invalid filename.")
     return name
 
 
 def _safe_name(filename: str) -> str:
-    """_check_name for path/form parameters: invalid names become HTTP 400."""
+    """_check_name for path/form parameters: invalid/traversal names become HTTP 400."""
     try:
         return _check_name(filename)
     except ValueError:
@@ -175,7 +185,7 @@ def _ingest_audio(db: Session, audio: UploadFile,
         audio_name = f"audio_{uuid.uuid4().hex[:8]}{ext}"
         local_path = UPLOAD_DIR / audio_name
         _save_upload(audio, local_path)
-        original_name = audio.filename
+        original_name = sanitize_upload_filename(audio.filename)
         try:
             duration = round(probe_media(str(local_path))["duration"], 2)
         except Exception:
@@ -206,9 +216,10 @@ def _ingest_video(db: Session, video: UploadFile,
         duration = None
     minio_obj = try_upload_to_minio(BUCKET_VIDEOS, video_name, str(local_path),
                                     "video/mp4")
-    _register_media(db, video.filename, video_name, "video", BUCKET_VIDEOS,
+    orig_clean = sanitize_upload_filename(video.filename)
+    _register_media(db, orig_clean, video_name, "video", BUCKET_VIDEOS,
                     minio_obj, duration, local_path.stat().st_size, user_id)
-    return {"filename": video_name, "original_name": video.filename,
+    return {"filename": video_name, "original_name": orig_clean,
             "duration": duration}
 
 
@@ -223,12 +234,31 @@ def upload_files(
     user_id = user.id if user else None
     saved_audio = None
     saved_videos = []
+    errors = []
+
     if audio and audio.filename:
-        saved_audio, companion = _ingest_audio(db, audio, user_id)
-        if companion:
-            saved_videos.append(companion)
-    saved_videos += [_ingest_video(db, v, user_id) for v in videos if v.filename]
-    return {"status": "success", "audio": saved_audio, "videos": saved_videos}
+        try:
+            saved_audio, companion = _ingest_audio(db, audio, user_id)
+            if companion:
+                saved_videos.append(companion)
+        except Exception as err:
+            errors.append(f"Audio ({audio.filename}): {err}")
+
+    for v in videos:
+        if not v or not v.filename:
+            continue
+        try:
+            vid_dict = _ingest_video(db, v, user_id)
+            saved_videos.append(vid_dict)
+        except Exception as err:
+            errors.append(f"Video ({v.filename}): {err}")
+
+    return {
+        "status": "success" if not errors else "partial",
+        "audio": saved_audio,
+        "videos": saved_videos,
+        "errors": errors,
+    }
 
 
 @app.post("/api/extract-audio")

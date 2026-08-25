@@ -139,25 +139,33 @@ function setActiveAudio(audio) {
 
 async function uploadVideoFiles(files) {
     const statusEl = $('videosStatus');
-    statusEl.innerText = `Uploading ${files.length} video clips...`;
-    const formData = new FormData();
-    files.forEach((f) => formData.append('videos', f));
-    try {
-        const res = await fetch('/api/upload', { method: 'POST', body: formData });
-        const data = await res.json();
-        if (res.ok && data.videos) {
-            state.videos.push(...data.videos);
-            statusEl.innerText = `✓ ${state.videos.length} clips uploaded`;
-            renderClipsGrid();
-            renderTimeline();
-            checkReadyToAnalyze();
-        } else {
-            statusEl.innerText = data.detail || 'Upload failed.';
+    const total = files.length;
+    statusEl.innerText = `Uploading ${total} video clips...`;
+
+    const BATCH_SIZE = 5;
+    for (let i = 0; i < total; i += BATCH_SIZE) {
+        const batch = files.slice(i, i + BATCH_SIZE);
+        const formData = new FormData();
+        batch.forEach((f) => formData.append('videos', f));
+
+        try {
+            const res = await fetch('/api/upload', { method: 'POST', body: formData });
+            const data = await res.json();
+            if (res.ok && data.videos && data.videos.length) {
+                state.videos.push(...data.videos);
+                statusEl.innerText = `Uploading clips (${Math.min(i + BATCH_SIZE, total)}/${total})...`;
+                renderClipsGrid();
+                renderTimeline();
+                checkReadyToAnalyze();
+            } else if (data.detail) {
+                console.warn('Upload notice:', data.detail);
+            }
+        } catch (err) {
+            console.error('Videos batch upload error:', err);
         }
-    } catch (err) {
-        console.error('Videos upload error:', err);
-        statusEl.innerText = 'Upload error.';
     }
+
+    statusEl.innerText = `✓ ${state.videos.length} clips uploaded`;
 }
 
 function renderClipsGrid() {
