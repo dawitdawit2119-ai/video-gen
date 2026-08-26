@@ -96,6 +96,17 @@ def _execute_render(task_id: str, payload: Dict[str, Any]) -> None:
         speed_ramp=payload.get("speed_ramp", False),
         smart_selection=payload.get("smart_selection", True),
         sync_source_index=sync_index,
+        master_weight=payload.get("master_weight", 0.6),
+        unique_broll=payload.get("unique_broll", True),
+        clip_order=payload.get("clip_order"),
+        text_overlay=payload.get("text_overlay"),
+        audio_volume=payload.get("audio_volume", 1.0),
+        audio_fade_in=payload.get("audio_fade_in", 0.0),
+        audio_fade_out=payload.get("audio_fade_out", 0.8),
+        bg_mode=payload.get("bg_mode", "none"),
+        bg_color=payload.get("bg_color", "#0f172a"),
+        chroma_color=payload.get("chroma_color", "#00FF00"),
+        bg_target=payload.get("bg_target", "master_only"),
         progress_callback=update_progress,
     )
 

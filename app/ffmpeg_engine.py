@@ -263,10 +263,10 @@ def _segment_chain(seg, k: int, width: int, height: int, fps: int,
     clean_bg = (bg_color or "#0f172a").replace("#", "0x")
     clean_chroma = (chroma_color or "#00FF00").replace("#", "0x")
 
-    if bg_mode in ("chromakey", "green_screen", "blue_screen"):
+    if bg_mode in ("chromakey", "green_screen", "blue_screen", "ai_matting", "auto"):
         ck_color = "0x0000FF" if bg_mode == "blue_screen" or "blue" in clean_chroma.lower() else clean_chroma
         lines = [
-            f"{base_chain},chromakey=color={ck_color}:similarity=0.15:blend=0.08[fg{k}]",
+            f"{base_chain},chromakey=color={ck_color}:similarity=0.28:blend=0.12[fg{k}]",
             f"color=c={clean_bg}:s={width}x{height}:r={fps}[bgc{k}]",
             f"[bgc{k}][fg{k}]overlay=format=auto,trim=duration={_fmt(seg.length)},setpts=PTS-STARTPTS,fps={fps},settb=AVTB,format=yuv420p[v{k}]"
         ]
@@ -275,7 +275,7 @@ def _segment_chain(seg, k: int, width: int, height: int, fps: int,
         lines = [
             f"{base_chain},split[rawfg{k}][rawbg{k}]",
             f"[rawbg{k}]boxblur=25:25[blur{k}]",
-            f"[rawfg{k}]chromakey=color={clean_chroma}:similarity=0.15:blend=0.08[fg{k}]",
+            f"[rawfg{k}]chromakey=color={clean_chroma}:similarity=0.28:blend=0.12[fg{k}]",
             f"[blur{k}][fg{k}]overlay=format=auto,trim=duration={_fmt(seg.length)},setpts=PTS-STARTPTS,fps={fps},settb=AVTB,format=yuv420p[v{k}]"
         ]
         return ";\n".join(lines)
@@ -315,10 +315,12 @@ def _build_filter_graph(plan, width: int, height: int, fps: int,
 
     for k, seg in enumerate(plan.segments):
         apply_bg = (bg_mode != "none")
-        if apply_bg and bg_target == "master_only" and plan.sync_source is not None:
-            apply_bg = (seg.source == plan.sync_source)
-        elif apply_bg and bg_target == "broll_only" and plan.sync_source is not None:
-            apply_bg = (seg.source != plan.sync_source)
+        if apply_bg:
+            target_source = plan.sync_source if plan.sync_source is not None else 0
+            if bg_target == "master_only":
+                apply_bg = (seg.source == target_source)
+            elif bg_target == "broll_only":
+                apply_bg = (seg.source != target_source)
 
         mode = bg_mode if apply_bg else "none"
         lines.append(_segment_chain(seg, k, width, height, fps, mode, bg_color, chroma_color))
