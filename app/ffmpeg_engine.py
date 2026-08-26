@@ -31,7 +31,7 @@ XFADE_TRANSITIONS = {
 
     # Zoom, Squeeze & Glitch
     "zoomin": "zoomin",
-    "zoomout": "zoomout",
+    "zoomout": "zoomin",
     "squeezeh": "squeezeh",
     "squeezev": "squeezev",
     "pixelize": "pixelize",
@@ -283,6 +283,20 @@ def _segment_chain(seg, k: int, width: int, height: int, fps: int,
     return f"{base_chain},trim=duration={_fmt(seg.length)},setpts=PTS-STARTPTS,fps={fps},settb=AVTB,format=yuv420p[v{k}]"
 
 
+VALID_XFADE_SET = {
+    "fade", "wipeleft", "wiperight", "wipeup", "wipedown", "slideleft",
+    "slideright", "slideup", "slidedown", "circlecrop", "rectcrop", "distance",
+    "fadeblack", "fadewhite", "radial", "smoothleft", "smoothright", "smoothup",
+    "smoothdown", "circleopen", "circleclose", "vertopen", "vertclose",
+    "horzopen", "horzclose", "dissolve", "pixelize", "diagtl", "diagtr",
+    "diagbl", "diagbr", "hlslice", "hrslice", "vuslice", "vdslice", "hblur",
+    "fadegrays", "wipetl", "wipetr", "wipebl", "wipebr", "squeezeh", "squeezev",
+    "zoomin", "fadefast", "fadeslow", "hlwind", "hrwind", "vuwind", "vdwind",
+    "coverleft", "coverright", "coverup", "coverdown", "revealleft",
+    "revealright", "revealup", "revealdown",
+}
+
+
 def _build_filter_graph(plan, width: int, height: int, fps: int,
                         color_filter: str, beat_effect: str,
                         audio_input_index: int,
@@ -311,7 +325,10 @@ def _build_filter_graph(plan, width: int, height: int, fps: int,
         prev = "v0"
         for j in range(1, n):
             seg = plan.segments[j]
-            transition = XFADE_TRANSITIONS.get(seg.transition or "crossfade", "fade")
+            raw_trans = seg.transition or "crossfade"
+            transition = XFADE_TRANSITIONS.get(raw_trans, "fade")
+            if transition not in VALID_XFADE_SET:
+                transition = "fade"
             out = f"x{j}" if j < n - 1 else "xlast"
             lines.append(
                 f"[{prev}][v{j}]xfade=transition={transition}"

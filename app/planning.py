@@ -19,7 +19,6 @@ MIXED_TRANSITION_POOL = [
     "fadefast",
     "fadeslow",
     "zoomin",
-    "zoomout",
     "squeezeh",
     "squeezev",
     "pixelize",
