@@ -579,6 +579,7 @@ function cycleSegmentClip(i) {
 function buildRenderRequest(kind) {
     const seedRaw = $('seedInput').value;
     const hasAssignments = state.segmentClips.some((c) => c !== null && c !== undefined);
+    const shuffleChecked = $('shuffleClipsCheck') ? $('shuffleClipsCheck').checked : false;
     return {
         audio_filename: state.audio.filename,
         video_filenames: state.videos.map((v) => v.filename),
@@ -594,7 +595,7 @@ function buildRenderRequest(kind) {
         master_weight: $('masterWeightSelect') ? parseFloat($('masterWeightSelect').value) : 0.6,
         unique_broll: $('uniqueBrollCheck') ? $('uniqueBrollCheck').checked : true,
         clip_order: state.videos.map((_, i) => i),
-        randomize_clips: true,
+        randomize_clips: shuffleChecked,
         seed: seedRaw === '' ? null : parseInt(seedRaw, 10),
         segment_clips: hasAssignments ? state.segmentClips : null,
     };
@@ -621,7 +622,10 @@ async function startRender(kind) {
         const data = await res.json();
         if (res.ok && data.task_id) {
             state.taskId = data.task_id;
-            $('seedInput').value = data.seed; // lock in for reproducible re-renders
+            const shuffleChecked = $('shuffleClipsCheck') ? $('shuffleClipsCheck').checked : false;
+            if (shuffleChecked && data.seed !== undefined) {
+                $('seedInput').value = data.seed;
+            }
             subscribeToProgress(data.task_id);
         } else {
             const detail = Array.isArray(data.detail)
@@ -730,7 +734,9 @@ async function playExport(filename) {
         const res = await fetch(`/api/media-url/${filename}`);
         if (res.ok) url = (await res.json()).url;
     } catch (err) { /* fall back to the API stream */ }
-    player.src = url;
+    const cacheBuster = `t=${Date.now()}`;
+    player.src = url.includes('?') ? `${url}&${cacheBuster}` : `${url}?${cacheBuster}`;
+    player.load();
     $('downloadBtn').href = `/api/download/${filename}`;
     $('outputEmpty').style.display = 'none';
     $('previewArea').style.display = 'flex';
