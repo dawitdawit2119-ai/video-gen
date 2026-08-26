@@ -598,6 +598,9 @@ function buildRenderRequest(kind) {
         randomize_clips: shuffleChecked,
         seed: seedRaw === '' ? null : parseInt(seedRaw, 10),
         segment_clips: hasAssignments ? state.segmentClips : null,
+        bg_mode: $('bgModeSelect') ? $('bgModeSelect').value : 'none',
+        bg_color: $('bgColorInput') ? $('bgColorInput').value : '#0f172a',
+        chroma_color: '#00FF00',
     };
 }
 

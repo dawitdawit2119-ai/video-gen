@@ -365,6 +365,9 @@ class RenderRequest(BaseModel):
     audio_volume: float = Field(1.0, ge=0.0, le=3.0)
     audio_fade_in: float = Field(0.0, ge=0.0, le=5.0)
     audio_fade_out: float = Field(0.8, ge=0.0, le=5.0)
+    bg_mode: str = "none"
+    bg_color: str = "#0f172a"
+    chroma_color: str = "#00FF00"
 
     @field_validator("audio_filename")
     @classmethod

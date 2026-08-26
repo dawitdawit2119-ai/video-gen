@@ -247,19 +247,40 @@ def _input_args(segments) -> List[str]:
 
 def _segment_chain(seg, k: int, width: int, height: int, fps: int) -> str:
     """Per-input normalization chain, with optional 2x-opening speed ramp."""
-    chain = (
+def _segment_chain(seg, k: int, width: int, height: int, fps: int,
+                   bg_mode: str = "none", bg_color: str = "#0f172a",
+                   chroma_color: str = "#00FF00") -> str:
+    """Filter subgraph for segment k: scale/crop, speed ramp, background removal/keying, trim."""
+    base_chain = (
         f"[{k}:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
         f"crop={width}:{height},setsar=1"
     )
     if seg.ramp and seg.src_length > seg.length + 0.01:
-        # Opening plays at 2x: fast phase consumes twice the extra source.
         fast_src = 2 * (seg.src_length - seg.length)
         remap = f"if(lt(T,{_fmt(fast_src)}),T/2,T-{_fmt(fast_src / 2)})/TB"
-        chain += f",setpts={_quote_expr(remap)}"
-    # fps filter LAST before settb: trim filter resets framerate to 0/0; fps restores constant rate for xfade.
-    chain += (f",trim=duration={_fmt(seg.length)},setpts=PTS-STARTPTS,"
-              f"fps={fps},settb=AVTB,format=yuv420p[v{k}]")
-    return chain
+        base_chain += f",setpts={_quote_expr(remap)}"
+
+    clean_bg = (bg_color or "#0f172a").replace("#", "0x")
+    clean_chroma = (chroma_color or "#00FF00").replace("#", "0x")
+
+    if bg_mode in ("chromakey", "green_screen", "blue_screen"):
+        ck_color = "0x0000FF" if bg_mode == "blue_screen" or "blue" in clean_chroma.lower() else clean_chroma
+        lines = [
+            f"{base_chain},chromakey=color={ck_color}:similarity=0.15:blend=0.08[fg{k}]",
+            f"color=c={clean_bg}:s={width}x{height}:r={fps}[bgc{k}]",
+            f"[bgc{k}][fg{k}]overlay=format=auto,trim=duration={_fmt(seg.length)},setpts=PTS-STARTPTS,fps={fps},settb=AVTB,format=yuv420p[v{k}]"
+        ]
+        return ";\n".join(lines)
+    elif bg_mode == "blur_bg":
+        lines = [
+            f"{base_chain},split[rawfg{k}][rawbg{k}]",
+            f"[rawbg{k}]boxblur=25:25[blur{k}]",
+            f"[rawfg{k}]chromakey=color={clean_chroma}:similarity=0.15:blend=0.08[fg{k}]",
+            f"[blur{k}][fg{k}]overlay=format=auto,trim=duration={_fmt(seg.length)},setpts=PTS-STARTPTS,fps={fps},settb=AVTB,format=yuv420p[v{k}]"
+        ]
+        return ";\n".join(lines)
+
+    return f"{base_chain},trim=duration={_fmt(seg.length)},setpts=PTS-STARTPTS,fps={fps},settb=AVTB,format=yuv420p[v{k}]"
 
 
 def _build_filter_graph(plan, width: int, height: int, fps: int,
@@ -268,14 +289,17 @@ def _build_filter_graph(plan, width: int, height: int, fps: int,
                         text_overlay: Optional[Dict[str, Any]] = None,
                         audio_volume: float = 1.0,
                         audio_fade_in: float = 0.0,
-                        audio_fade_out: float = 0.8) -> str:
+                        audio_fade_out: float = 0.8,
+                        bg_mode: str = "none",
+                        bg_color: str = "#0f172a",
+                        chroma_color: str = "#00FF00") -> str:
     """Compose the full filter graph: normalize inputs, xfade chain, beat
     effects, color grade, text overlay, audio filters."""
     lines: List[str] = []
     n = len(plan.segments)
 
     for k, seg in enumerate(plan.segments):
-        lines.append(_segment_chain(seg, k, width, height, fps))
+        lines.append(_segment_chain(seg, k, width, height, fps, bg_mode, bg_color, chroma_color))
 
     if n == 1:
         last_label = "v0"
@@ -399,6 +423,9 @@ def render_ffmpeg(
     audio_volume: float = 1.0,
     audio_fade_in: float = 0.0,
     audio_fade_out: float = 0.8,
+    bg_mode: str = "none",
+    bg_color: str = "#0f172a",
+    chroma_color: str = "#00FF00",
     progress_callback: ProgressCallback = None,
 ) -> Dict[str, Any]:
     """Render the beat-synced montage with a single ffmpeg pass."""
@@ -424,9 +451,12 @@ def render_ffmpeg(
     source_windows = None
     if smart_selection:
         if progress_callback:
-            progress_callback(5.0, "Scanning clips for shots & black frames...")
-        from app.scene_analysis import good_windows  # deferred: avoids cycle
-        source_windows = good_windows(paths)
+            progress_callback(5.0, "Scanning footage for black frames & camera shake...")
+        try:
+            from app.scene_analysis import good_windows
+            source_windows = good_windows(paths)
+        except Exception as err:
+            print(f"Scene scan unavailable: {err}")
 
     plan = plan_segments(
         beat_times, durations,
@@ -462,6 +492,9 @@ def render_ffmpeg(
         audio_volume=audio_volume,
         audio_fade_in=audio_fade_in,
         audio_fade_out=audio_fade_out,
+        bg_mode=bg_mode,
+        bg_color=bg_color,
+        chroma_color=chroma_color,
     )
 
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)

@@ -67,6 +67,9 @@ def render_beat_synced_video(
     audio_volume: float = 1.0,
     audio_fade_in: float = 0.0,
     audio_fade_out: float = 0.8,
+    bg_mode: str = "none",
+    bg_color: str = "#0f172a",
+    chroma_color: str = "#00FF00",
     progress_callback: ProgressCallback = None,
 ) -> Dict[str, Any]:
     """Render a beat-synced montage, preferring the ffmpeg engine.
@@ -102,6 +105,9 @@ def render_beat_synced_video(
         audio_volume=audio_volume,
         audio_fade_in=audio_fade_in,
         audio_fade_out=audio_fade_out,
+        bg_mode=bg_mode,
+        bg_color=bg_color,
+        chroma_color=chroma_color,
         progress_callback=progress_callback,
     )
 
@@ -192,6 +198,7 @@ def _render_moviepy(
     beat_effect, speed_ramp, smart_selection, sync_source_index,
     master_weight=0.6, unique_broll=True, clip_order=None,
     text_overlay=None, audio_volume=1.0, audio_fade_in=0.0, audio_fade_out=0.8,
+    bg_mode="none", bg_color="#0f172a", chroma_color="#00FF00",
     progress_callback=None,
 ) -> Dict[str, Any]:
     from moviepy import (AudioFileClip, CompositeVideoClip, VideoFileClip,
