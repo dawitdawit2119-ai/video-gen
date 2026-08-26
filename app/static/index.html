@@ -264,6 +264,17 @@
                             <option value="blur_bg">Blurred Background · soft depth blur</option>
                         </select>
                     </div>
+                    <div class="field">
+                        <span class="field-label">Target clips for background removal</span>
+                        <select id="bgTargetSelect" class="select">
+                            <option value="master_only" selected>Master Video only (Talking Head / Speech clip)</option>
+                            <option value="all">All Clips (Master Video + B-Roll)</option>
+                            <option value="broll_only">B-Roll Clips only</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="field-grid-2" id="bgColorRow">
                     <div class="field" id="bgColorField">
                         <span class="field-label">Replacement background fill</span>
                         <div style="display: flex; gap: 8px; align-items: center;">

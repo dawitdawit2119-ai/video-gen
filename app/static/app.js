@@ -601,6 +601,7 @@ function buildRenderRequest(kind) {
         bg_mode: $('bgModeSelect') ? $('bgModeSelect').value : 'none',
         bg_color: $('bgColorInput') ? $('bgColorInput').value : '#0f172a',
         chroma_color: '#00FF00',
+        bg_target: $('bgTargetSelect') ? $('bgTargetSelect').value : 'master_only',
     };
 }
 

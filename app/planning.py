@@ -150,6 +150,7 @@ class RenderPlan:
     transition_duration: float = 0.0
     total_duration: float = 0.0
     seed: Optional[int] = None
+    sync_source: Optional[int] = None
 
 
 def normalize_beats(beat_times: Sequence[float]) -> List[float]:
@@ -343,7 +344,8 @@ def plan_segments(
     return RenderPlan(
         beats=beats,
         segments=segments,
-        transition_duration=td,
-        total_duration=beats[-1],
+        transition_duration=round(td, 3),
+        total_duration=round(beats[-1], 3),
         seed=seed,
+        sync_source=sync_source,
     )

@@ -368,6 +368,7 @@ class RenderRequest(BaseModel):
     bg_mode: str = "none"
     bg_color: str = "#0f172a"
     chroma_color: str = "#00FF00"
+    bg_target: str = "master_only"
 
     @field_validator("audio_filename")
     @classmethod

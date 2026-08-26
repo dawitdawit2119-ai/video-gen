@@ -306,14 +306,22 @@ def _build_filter_graph(plan, width: int, height: int, fps: int,
                         audio_fade_out: float = 0.8,
                         bg_mode: str = "none",
                         bg_color: str = "#0f172a",
-                        chroma_color: str = "#00FF00") -> str:
+                        chroma_color: str = "#00FF00",
+                        bg_target: str = "master_only") -> str:
     """Compose the full filter graph: normalize inputs, xfade chain, beat
     effects, color grade, text overlay, audio filters."""
     lines: List[str] = []
     n = len(plan.segments)
 
     for k, seg in enumerate(plan.segments):
-        lines.append(_segment_chain(seg, k, width, height, fps, bg_mode, bg_color, chroma_color))
+        apply_bg = (bg_mode != "none")
+        if apply_bg and bg_target == "master_only" and plan.sync_source is not None:
+            apply_bg = (seg.source == plan.sync_source)
+        elif apply_bg and bg_target == "broll_only" and plan.sync_source is not None:
+            apply_bg = (seg.source != plan.sync_source)
+
+        mode = bg_mode if apply_bg else "none"
+        lines.append(_segment_chain(seg, k, width, height, fps, mode, bg_color, chroma_color))
 
     if n == 1:
         last_label = "v0"
@@ -443,6 +451,7 @@ def render_ffmpeg(
     bg_mode: str = "none",
     bg_color: str = "#0f172a",
     chroma_color: str = "#00FF00",
+    bg_target: str = "master_only",
     progress_callback: ProgressCallback = None,
 ) -> Dict[str, Any]:
     """Render the beat-synced montage with a single ffmpeg pass."""
@@ -512,6 +521,7 @@ def render_ffmpeg(
         bg_mode=bg_mode,
         bg_color=bg_color,
         chroma_color=chroma_color,
+        bg_target=bg_target,
     )
 
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
