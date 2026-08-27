@@ -5,6 +5,10 @@ import numpy as np
 from pathlib import Path
 from rembg import remove, new_session
 
+# Set local model directory so Rembg loads offline without any network downloads
+LOCAL_MODEL_DIR = Path(__file__).parent / "models"
+os.environ["U2NET_HOME"] = str(LOCAL_MODEL_DIR.absolute())
+
 _rembg_session = None
 
 
