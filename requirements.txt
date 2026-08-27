@@ -12,3 +12,8 @@ psycopg2-binary>=2.9.0
 alembic>=1.13.0
 redis>=5.0.0
 rq>=1.16.0
+opencv-python-headless
+rembg
+onnxruntime
+
+

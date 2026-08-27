@@ -1,36 +1,25 @@
-"""Fast AI Background Removal and Matting using MediaPipe SelfieSegmenter (50+ FPS)."""
+"""AI Video Background Removal & Matting using Rembg (ONNX Runtime)."""
 import os
 import cv2
 import numpy as np
 from pathlib import Path
-import mediapipe as mp
-from mediapipe.tasks import python
-from mediapipe.tasks.python import vision
+from rembg import remove, new_session
 
-MODEL_PATH = Path(__file__).parent / "selfie_segmenter.tflite"
-_segmenter = None
+_rembg_session = None
 
 
-def get_segmenter():
-    global _segmenter
-    if _segmenter is None:
-        if not MODEL_PATH.exists():
-            import urllib.request
-            url = "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite"
-            urllib.request.urlretrieve(url, str(MODEL_PATH))
-        base_options = python.BaseOptions(model_asset_path=str(MODEL_PATH))
-        options = vision.ImageSegmenterOptions(
-            base_options=base_options, output_category_mask=True
-        )
-        _segmenter = vision.ImageSegmenter.create_from_options(options)
-    return _segmenter
+def get_rembg_session():
+    global _rembg_session
+    if _rembg_session is None:
+        _rembg_session = new_session("u2netp")
+    return _rembg_session
 
 
 def process_video_ai_matting(input_video_path: str, output_video_path: str,
                               chroma_bg_bgr=(0, 255, 0)) -> bool:
-    """Process a video file with AI selfie segmentation, replacing background with keyable solid green color."""
+    """Process a video file with Rembg AI background matting, replacing background with keyable solid green color."""
     try:
-        segmenter = get_segmenter()
+        session = get_rembg_session()
         cap = cv2.VideoCapture(input_video_path)
         if not cap.isOpened():
             return False
@@ -48,17 +37,13 @@ def process_video_ai_matting(input_video_path: str, output_video_path: str,
             if not ret:
                 break
 
-            # Fast 256x256 inference
-            small = cv2.resize(frame, (256, 256))
+            small = cv2.resize(frame, (320, 320))
             rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
-            mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-            res = segmenter.segment(mp_image)
-            mask_small = res.category_mask.numpy_view()
+            rgba_small = remove(rgb, session=session)
 
-            # Upscale mask back to original frame size & smooth edges
-            mask = cv2.resize(mask_small, (width, height), interpolation=cv2.INTER_LINEAR)
-            alpha = (mask > 0).astype(float)
-            alpha = cv2.GaussianBlur(alpha, (9, 9), 0)
+            alpha_small = rgba_small[:, :, 3]
+            alpha_full = cv2.resize(alpha_small, (width, height), interpolation=cv2.INTER_LINEAR).astype(float) / 255.0
+            alpha = cv2.GaussianBlur(alpha_full, (5, 5), 0)
             alpha = np.expand_dims(alpha, axis=-1)
 
             composite = (frame.astype(float) * alpha + bg_canvas.astype(float) * (1.0 - alpha)).astype(np.uint8)
@@ -68,5 +53,5 @@ def process_video_ai_matting(input_video_path: str, output_video_path: str,
         out.release()
         return os.path.exists(output_video_path) and os.path.getsize(output_video_path) > 0
     except Exception as err:
-        print(f"AI matting failed for {input_video_path}: {err}")
+        print(f"Rembg AI matting failed for {input_video_path}: {err}")
         return False
