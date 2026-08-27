@@ -486,6 +486,31 @@ def render_ffmpeg(
         except Exception as err:
             print(f"Scene scan unavailable: {err}")
 
+    # AI Subject Matting pre-pass for regular non-green screen footage
+    if bg_mode in ("ai_matting", "auto", "chromakey", "green_screen", "blue_screen"):
+        if progress_callback:
+            progress_callback(6.0, "Removing background with AI subject segmentation...")
+        try:
+            from app.ai_matting import process_video_ai_matting
+            matted_paths = []
+            target = sync_source if sync_source is not None else 0
+            for idx, vp in enumerate(paths):
+                should_mat = (bg_target == "all") or (bg_target == "master_only" and idx == target) or (bg_target == "broll_only" and idx != target)
+                if should_mat:
+                    matted_p = vp + ".aimat.mp4"
+                    if not os.path.exists(matted_p):
+                        if process_video_ai_matting(vp, matted_p):
+                            matted_paths.append(matted_p)
+                        else:
+                            matted_paths.append(vp)
+                    else:
+                        matted_paths.append(matted_p)
+                else:
+                    matted_paths.append(vp)
+            paths = matted_paths
+        except Exception as err:
+            print(f"AI background matting error: {err}")
+
     plan = plan_segments(
         beat_times, durations,
         transition_type=transition_type,
