@@ -443,6 +443,10 @@ def start_render(req: RenderRequest, request: Request,
         audio_volume=req.audio_volume,
         audio_fade_in=req.audio_fade_in,
         audio_fade_out=req.audio_fade_out,
+        bg_mode=req.bg_mode,
+        bg_color=req.bg_color,
+        chroma_color=req.chroma_color,
+        bg_target=req.bg_target,
         seed=seed,
     ))
     db.commit()
