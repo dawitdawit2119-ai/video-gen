@@ -24,8 +24,8 @@ COPY app/ ./app/
 COPY alembic/ ./alembic/
 COPY alembic.ini run.sh ./
 
-# Set up offline U2Net model directory for Rembg
-RUN mkdir -p /root/.u2net /app/app/models && cp /app/app/models/u2netp.onnx /root/.u2net/u2netp.onnx
+# Set up offline U2Net directory and pre-download the model
+RUN mkdir -p /root/.u2net && python -c "from rembg import new_session; new_session('u2net')"
 
 # Create volume directories for media storage
 RUN mkdir -p uploads exports

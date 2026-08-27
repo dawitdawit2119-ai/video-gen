@@ -259,6 +259,7 @@
                         <span class="field-label">Background removal & keying</span>
                         <select id="bgModeSelect" class="select">
                             <option value="none" selected>Off · keep original background</option>
+                            <option value="ai_matting">AI Studio Removal · precision subject extraction</option>
                             <option value="chromakey">Green Screen · chroma key removal</option>
                             <option value="blue_screen">Blue Screen · chroma key removal</option>
                             <option value="blur_bg">Blurred Background · soft depth blur</option>
@@ -281,6 +282,15 @@
                             <input type="color" id="bgColorPicker" value="#0f172a" class="color-picker" style="height: 38px; width: 44px; padding: 2px; border-radius: 6px; background: transparent; border: 1px solid var(--border); cursor: pointer;" onchange="document.getElementById('bgColorInput').value = this.value">
                             <input type="text" id="bgColorInput" class="seed-input" value="#0f172a" style="flex: 1;" placeholder="#0f172a" onchange="document.getElementById('bgColorPicker').value = this.value">
                         </div>
+                    </div>
+
+                    <div class="field" id="bgImageField">
+                        <span class="field-label">Custom Background Image (Optional)</span>
+                        <div style="display: flex; gap: 8px; align-items: center;">
+                            <input type="file" id="bgImageInput" accept="image/*" class="select" style="flex: 1; padding: 4px;" onchange="uploadBgImage(this)">
+                            <input type="hidden" id="bgImageFilename" value="">
+                        </div>
+                        <span id="bgImageStatus" style="font-size: 0.75rem; color: var(--emerald); display: none; margin-top: 4px;">✓ Background image uploaded</span>
                     </div>
                 </div>
 

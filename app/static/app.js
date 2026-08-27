@@ -602,7 +602,32 @@ function buildRenderRequest(kind) {
         bg_color: $('bgColorInput') ? $('bgColorInput').value : '#0f172a',
         chroma_color: '#00FF00',
         bg_target: $('bgTargetSelect') ? $('bgTargetSelect').value : 'master_only',
+        bg_image_filename: $('bgImageFilename') ? ($('bgImageFilename').value || null) : null,
     };
+}
+
+async function uploadBgImage(input) {
+    if (!input.files || !input.files[0]) return;
+    const file = input.files[0];
+    const formData = new FormData();
+    formData.append('file', file);
+    try {
+        const res = await fetch('/api/upload-bg-image', {
+            method: 'POST',
+            body: formData,
+        });
+        const data = await res.json();
+        if (res.ok && data.filename) {
+            $('bgImageFilename').value = data.filename;
+            $('bgImageStatus').style.display = 'block';
+            $('bgImageStatus').textContent = `✓ Loaded: ${data.original_name}`;
+        } else {
+            alert(data.detail || 'Background image upload failed.');
+        }
+    } catch (err) {
+        console.error('Upload bg image error:', err);
+        alert('Could not upload background image.');
+    }
 }
 
 async function startRender(kind) {

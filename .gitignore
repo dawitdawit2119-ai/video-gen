@@ -12,3 +12,6 @@ exports/*
 *.db
 *.sqlite
 .env
+app/models/
+*.onnx
+

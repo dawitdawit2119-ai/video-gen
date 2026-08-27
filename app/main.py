@@ -306,6 +306,28 @@ def extract_audio_from_clip(video_filename: str = Form(...),
     }
 
 
+@app.post("/api/upload-bg-image")
+def upload_bg_image(file: UploadFile = File(...),
+                    db: Session = Depends(get_db),
+                    user: Optional[UserRecord] = Depends(get_current_user)):
+    """Upload a custom background image for video background replacement."""
+    ext = Path(file.filename or "").suffix.lower() or ".jpg"
+    if ext not in {".jpg", ".jpeg", ".png", ".webp", ".bmp"}:
+        raise HTTPException(status_code=400, detail=f"Unsupported image format: {ext}")
+
+    bg_name = f"bg_img_{uuid.uuid4().hex[:8]}{ext}"
+    local_path = UPLOAD_DIR / bg_name
+    with open(local_path, "wb") as f:
+        f.write(file.file.read())
+
+    minio_obj = try_upload_to_minio(BUCKET_VIDEOS, bg_name, str(local_path), f"image/{ext.replace('.', '')}")
+    return {
+        "status": "success",
+        "filename": bg_name,
+        "original_name": file.filename,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Analysis
 # ---------------------------------------------------------------------------
@@ -369,6 +391,7 @@ class RenderRequest(BaseModel):
     bg_color: str = "#0f172a"
     chroma_color: str = "#00FF00"
     bg_target: str = "master_only"
+    bg_image_filename: Optional[str] = None
 
     @field_validator("audio_filename")
     @classmethod
@@ -447,6 +470,7 @@ def start_render(req: RenderRequest, request: Request,
         bg_color=req.bg_color,
         chroma_color=req.chroma_color,
         bg_target=req.bg_target,
+        bg_image_filename=req.bg_image_filename,
         seed=seed,
     ))
     db.commit()

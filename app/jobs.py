@@ -107,6 +107,7 @@ def _execute_render(task_id: str, payload: Dict[str, Any]) -> None:
         bg_color=payload.get("bg_color", "#0f172a"),
         chroma_color=payload.get("chroma_color", "#00FF00"),
         bg_target=payload.get("bg_target", "master_only"),
+        bg_image_filename=payload.get("bg_image_filename"),
         progress_callback=update_progress,
     )
 

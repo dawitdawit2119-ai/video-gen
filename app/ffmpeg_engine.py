@@ -245,11 +245,9 @@ def _input_args(segments) -> List[str]:
     return args
 
 
-def _segment_chain(seg, k: int, width: int, height: int, fps: int) -> str:
-    """Per-input normalization chain, with optional 2x-opening speed ramp."""
 def _segment_chain(seg, k: int, width: int, height: int, fps: int,
                    bg_mode: str = "none", bg_color: str = "#0f172a",
-                   chroma_color: str = "#00FF00") -> str:
+                   chroma_color: str = "#00FF00", bg_image_path: Optional[str] = None) -> str:
     """Filter subgraph for segment k: scale/crop, speed ramp, background removal/keying, trim."""
     base_chain = (
         f"[{k}:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
@@ -263,11 +261,16 @@ def _segment_chain(seg, k: int, width: int, height: int, fps: int,
     clean_bg = (bg_color or "#0f172a").replace("#", "0x")
     clean_chroma = (chroma_color or "#00FF00").replace("#", "0x")
 
-    if bg_mode in ("chromakey", "green_screen", "blue_screen", "ai_matting", "auto"):
+    if bg_image_path and os.path.exists(bg_image_path):
+        bg_gen = f"movie='{bg_image_path}',scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1,fps={fps}[bgc{k}]"
+    else:
+        bg_gen = f"color=c={clean_bg}:s={width}x{height}:r={fps}[bgc{k}]"
+
+    if bg_mode in ("chromakey", "green_screen", "blue_screen"):
         ck_color = "0x0000FF" if bg_mode == "blue_screen" or "blue" in clean_chroma.lower() else clean_chroma
         lines = [
             f"{base_chain},chromakey=color={ck_color}:similarity=0.28:blend=0.12[fg{k}]",
-            f"color=c={clean_bg}:s={width}x{height}:r={fps}[bgc{k}]",
+            bg_gen,
             f"[bgc{k}][fg{k}]overlay=format=auto,trim=duration={_fmt(seg.length)},setpts=PTS-STARTPTS,fps={fps},settb=AVTB,format=yuv420p[v{k}]"
         ]
         return ";\n".join(lines)
@@ -307,7 +310,8 @@ def _build_filter_graph(plan, width: int, height: int, fps: int,
                         bg_mode: str = "none",
                         bg_color: str = "#0f172a",
                         chroma_color: str = "#00FF00",
-                        bg_target: str = "master_only") -> str:
+                        bg_target: str = "master_only",
+                        bg_image_path: Optional[str] = None) -> str:
     """Compose the full filter graph: normalize inputs, xfade chain, beat
     effects, color grade, text overlay, audio filters."""
     lines: List[str] = []
@@ -426,6 +430,16 @@ def _run_with_progress(cmd: List[str], total_duration: float,
         raise RuntimeError(f"ffmpeg render failed (exit {proc.returncode}): {tail}")
 
 
+def _hex_to_bgr(hex_str: str) -> tuple:
+    hex_str = (hex_str or "#0f172a").lstrip("#")
+    if len(hex_str) == 6:
+        r = int(hex_str[0:2], 16)
+        g = int(hex_str[2:4], 16)
+        b = int(hex_str[4:6], 16)
+        return (b, g, r)
+    return (42, 23, 15)
+
+
 def render_ffmpeg(
     audio_path: str,
     video_paths: Sequence[str],
@@ -454,9 +468,11 @@ def render_ffmpeg(
     bg_color: str = "#0f172a",
     chroma_color: str = "#00FF00",
     bg_target: str = "master_only",
+    bg_image_filename: Optional[str] = None,
     progress_callback: ProgressCallback = None,
 ) -> Dict[str, Any]:
     """Render the beat-synced montage with a single ffmpeg pass."""
+    bg_image_path = str(UPLOAD_DIR / bg_image_filename) if bg_image_filename else None
     if progress_callback:
         progress_callback(3.0, "Probing media files...")
 
@@ -491,15 +507,20 @@ def render_ffmpeg(
         if progress_callback:
             progress_callback(6.0, "Removing background with AI subject segmentation...")
         try:
+            import hashlib
             from app.ai_matting import process_video_ai_matting
+            bg_bgr = _hex_to_bgr(bg_color)
+            bg_img_p = str(UPLOAD_DIR / bg_image_filename) if bg_image_filename else None
+
             matted_paths = []
             target = sync_source if sync_source is not None else 0
             for idx, vp in enumerate(paths):
                 should_mat = (bg_target == "all") or (bg_target == "master_only" and idx == target) or (bg_target == "broll_only" and idx != target)
                 if should_mat:
-                    matted_p = vp + ".aimat.mp4"
+                    cache_key = hashlib.md5(f"{vp}:{bg_color}:{bg_image_filename}:{bg_mode}".encode()).hexdigest()[:10]
+                    matted_p = f"{vp}.{cache_key}.aimat.mp4"
                     if not os.path.exists(matted_p):
-                        if process_video_ai_matting(vp, matted_p):
+                        if process_video_ai_matting(vp, matted_p, bg_color_bgr=bg_bgr, bg_image_path=bg_img_p):
                             matted_paths.append(matted_p)
                         else:
                             matted_paths.append(vp)
@@ -549,6 +570,7 @@ def render_ffmpeg(
         bg_color=bg_color,
         chroma_color=chroma_color,
         bg_target=bg_target,
+        bg_image_path=bg_image_path,
     )
 
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)

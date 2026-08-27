@@ -102,6 +102,7 @@ class RenderTaskRecord(Base):
     bg_color = Column(String, default="#0f172a")
     chroma_color = Column(String, default="#00FF00")
     bg_target = Column(String, default="master_only")
+    bg_image_filename = Column(String, nullable=True)
     output_filename = Column(String, nullable=True)
     minio_bucket = Column(String, nullable=True)
     minio_object_name = Column(String, nullable=True)
