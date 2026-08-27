@@ -487,7 +487,7 @@ def render_ffmpeg(
             print(f"Scene scan unavailable: {err}")
 
     # AI Subject Matting pre-pass for regular non-green screen footage
-    if bg_mode in ("ai_matting", "auto", "chromakey", "green_screen", "blue_screen"):
+    if bg_mode != "none":
         if progress_callback:
             progress_callback(6.0, "Removing background with AI subject segmentation...")
         try:
